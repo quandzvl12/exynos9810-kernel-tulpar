@@ -144,7 +144,7 @@ section "ZRAM"
 for ZRAM in /sys/block/zram*; do
     [ -d "$ZRAM" ] || continue
     echo "--- $ZRAM ---"
-    for ATTr in disksize comp_algorithm mm_stat io_stat bd_stat backing_dev; do
+    for ATTR in disksize comp_algorithm mm_stat io_stat bd_stat backing_dev; do
         read_node "$ATTR" "$ZRAM/$ATTR"
     done
 done
@@ -155,7 +155,7 @@ for PRESSURE in /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io; do
 done
 
 section "SCHEDULER TUNABLES"
-for ATTr in sched_tunable_scaling sched_latency_ns sched_min_granularity_ns \
+for ATTR in sched_tunable_scaling sched_latency_ns sched_min_granularity_ns \
     sched_wakeup_granularity_ns sched_migration_cost_ns sched_nr_migrate \
     sched_boost; do
     read_node "$ATTR" "/proc/sys/kernel/$ATTR"
@@ -173,7 +173,7 @@ echo "Log: $LOG"
 # Create an archive when a packer is available; keep audit.txt regardless.
 if command -v zip >/dev/null 2>&1; then
     (cd "$OUT_BASE" && zip -qr "$DIR_NAME.zip" "$DIR_NAME")
-    echo "Archive: $OUT_BASE/$DIR_NAME_zip"
+    echo "Archive: $OUT_BASE/$DIR_NAME.zip"
 elif command -v tar >/dev/null 2>&1; then
     (cd "$OUT_BASE" && tar -czf "$DIR_NAME.tar.gz" "$DIR_NAME")
     [ -s "$OUT_BASE/$DIR_NAME.tar.gz" ] && echo "Archive: $OUT_BASE/$DIR_NAME.tar.gz"
