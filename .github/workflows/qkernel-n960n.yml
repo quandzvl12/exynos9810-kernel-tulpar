@@ -86,12 +86,25 @@ jobs:
         run: bash ds-build.sh
 
       - name: Validate generated configuration and boot image
+        shell: bash
         run: |
-          grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' .config
-          grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' .config
-          test -s arch/arm64/boot/Image
-          test -s arch/arm64/boot/dtb.img
-          compgen -G 'DS/Product/Q-Kernel-V2.0-N960N-*.img' >/dev/null
+          shopt -s nullglob
+          boot_images=(DS/Product/Q-Kernel-V2.0-N960N-*-KSU.img)
+          test "${#boot_images[@]}" -eq 1
+          boot_image="${boot_images[0]}"
+          prefix="${boot_image%.img}"
+          config_file="${prefix}.config"
+          kernel_file="${prefix}-Image"
+          dtb_file="${prefix}-dtb.img"
+
+          test -s "$boot_image"
+          test -s "$config_file"
+          test -s "$kernel_file"
+          test -s "$dtb_file"
+          grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' "$config_file"
+          grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' "$config_file"
+          grep -Fxq 'CONFIG_KSU=y' "$config_file"
+          grep -Fxq 'CONFIG_KSU_MANUAL_HOOK=y' "$config_file"
 
       - name: Upload baseline boot image and build configuration
         uses: actions/upload-artifact@v4
@@ -99,6 +112,7 @@ jobs:
           name: Q-Kernel-TULPAR2-N960N-baseline
           path: |
             DS/Product/*.img
-            .config
+            DS/Product/*.config
+            DS/Product/*-Image
           if-no-files-found: error
           retention-days: 14
