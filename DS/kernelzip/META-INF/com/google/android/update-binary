@@ -83,8 +83,10 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
     elif echo $device | grep 'N960[N]'; then
         ui_print "- Note9 N960N detected"
         if [ -s N960N-kernel-full ] && [ -s N960N-dtb-full ]; then
-            cp N960N-kernel-full kernel
-            cp N960N-dtb-full extra
+            if ! cp N960N-kernel-full kernel || ! cp N960N-dtb-full extra; then
+                ui_print "! Failed to stage the N960N kernel/DTB"
+                exit 1
+            fi
         else
             ./tools/bsdiff G960F-kernel kernel N960N-kernel
             ./tools/bsdiff G960F-dtb extra N960N-dtb

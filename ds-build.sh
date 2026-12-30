@@ -791,8 +791,11 @@ PACK_KERNEL_ZIP()
 		fi
 
 		rm -rf "$CR_OUTZIP"
+		mkdir -p "$CR_OUT"
 		cp -r "$CR_ZIP" "$CR_OUTZIP"
 		mkdir -p "$CR_PRODUCT" "$CR_OUTZIP/duhan"
+		# Recovery executes update-binary directly; preserve its executable bit in the ZIP.
+		chmod 755 "$CR_OUTZIP/META-INF/com/google/android/update-binary"
 		cp "$CR_KERNEL" "$CR_OUTZIP/duhan/N960N-kernel-full"
 		cp "$CR_DTB" "$CR_OUTZIP/duhan/N960N-dtb-full"
 		sed -i "s/@QKERNEL_VERSION@/$CR_IMAGE_NAME/g" "$CR_OUTZIP/META-INF/com/google/android/update-binary"
