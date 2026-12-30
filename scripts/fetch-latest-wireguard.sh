@@ -1,11 +1,19 @@
 #!/bin/bash
 set -e
 USER_AGENT="WireGuard-AndroidROMBuild/0.3 ($(uname -a))"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+patch_exynos9810_wireguard()
+{
+	python3 "$SCRIPT_DIR/patch-wireguard-exynos9810.py"
+}
+
 
 exec 9>.wireguard-fetch-lock
 flock 9
 
 if [[ -f net/wireguard/Kconfig && $(( $(date +%s) - $(stat -c %Y "net/wireguard/.check" 2>/dev/null || echo 0) )) -le 86400 ]]; then
+	patch_exynos9810_wireguard
 	exit 0
 fi
 
@@ -20,6 +28,7 @@ VERSION="${VERSION:-1.0.20220627}"
 
 if [[ -f net/wireguard/Kconfig && -f net/wireguard/version.h && $(< net/wireguard/version.h) == *$VERSION* ]]; then
 	touch net/wireguard/.check
+	patch_exynos9810_wireguard
 	exit 0
 fi
 
@@ -28,3 +37,4 @@ mkdir -p net/wireguard
 curl -A "$USER_AGENT" -LsS --connect-timeout 30 "https://github.com/WireGuard/wireguard-linux-compat/archive/refs/tags/v$VERSION.tar.gz" | tar -C "net/wireguard" -xzf - --strip-components=2 "wireguard-linux-compat-$VERSION/src"
 sed -i 's/tristate/bool/;s/default m/default y/;' net/wireguard/Kconfig
 touch net/wireguard/.check
+patch_exynos9810_wireguard

@@ -14,6 +14,7 @@ on:
       - 'include/**'
       - 'kernel/**'
       - 'mm/**'
+      - 'scripts/**'
   workflow_dispatch:
 
 permissions:
@@ -21,7 +22,7 @@ permissions:
 
 concurrency:
   group: qkernel-n960n-tulpar-v2
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-note9-n960n:
@@ -53,6 +54,15 @@ jobs:
           test -f KernelSU-Next/kernel/Kbuild
           grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' arch/arm64/configs/qkernel_defconfig
           grep -A2 'input_booster {' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts | grep -Fq 'status = "disabled";'
+
+      - name: Fetch and patch WireGuard for Exynos9810
+        run: |
+          bash -n scripts/fetch-latest-wireguard.sh
+          python3 -m py_compile scripts/patch-wireguard-exynos9810.py
+          bash scripts/fetch-latest-wireguard.sh
+          test -s net/wireguard/compat/compat.h
+          test -s net/wireguard/queueing.h
+          grep -q 'skb_reset_tc(skb);' net/wireguard/queueing.h
 
       - name: Install Google Clang 24.0.1
         run: |
