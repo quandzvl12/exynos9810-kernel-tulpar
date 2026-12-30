@@ -11,6 +11,12 @@
 #include <linux/module.h>
 #include <linux/vmalloc.h>
 
+/* Q-Kernel CPU limits are parsed by the Exynos ACME driver. */
+extern unsigned long arg_cpu_min_c1;
+extern unsigned long arg_cpu_min_c2;
+extern unsigned long arg_cpu_max_c1;
+extern unsigned long arg_cpu_max_c2;
+
 #define ALIGNMENT_SIZE	 4
 
 #define S5P_VA_ECT (VMALLOC_START + 0xF6000000 + 0x02D00000)
@@ -857,10 +863,36 @@ err_domain_list_allocation:
 
 static int ect_parse_gen_param_table(int parser_version, void *address, struct ect_gen_param_table *size)
 {
+	int i;
+
 	ect_parse_integer(&address, &size->num_of_col);
 	ect_parse_integer(&address, &size->num_of_row);
 
 	size->parameter = address;
+
+	/*
+	 * Apply Q-Kernel's CPU min/max requests to ECT's MINMAX metadata.
+	 * This changes the CAL/ECT ceiling only; the real OPP and ASV voltage
+	 * rows still come from the platform tables and are never fabricated.
+	 */
+	if (size->num_of_col <= MINMAX_BOOT_FREQ || size->num_of_row <= 0)
+		return 0;
+
+	for (i = 0; i < size->num_of_row; ++i) {
+		if (ect_strcmp(size->table_name, "MINMAX_dvfs_cpucl0") == 0) {
+			size->parameter[i * size->num_of_col + MINMAX_MIN_FREQ] =
+				arg_cpu_min_c1 / 1000;
+			size->parameter[i * size->num_of_col + MINMAX_MAX_FREQ] =
+				arg_cpu_max_c1 / 1000;
+			size->parameter[i * size->num_of_col + MINMAX_BOOT_FREQ] = 1950;
+		} else if (ect_strcmp(size->table_name, "MINMAX_dvfs_cpucl1") == 0) {
+			size->parameter[i * size->num_of_col + MINMAX_MIN_FREQ] =
+				arg_cpu_min_c2 / 1000;
+			size->parameter[i * size->num_of_col + MINMAX_MAX_FREQ] =
+				arg_cpu_max_c2 / 1000;
+			size->parameter[i * size->num_of_col + MINMAX_BOOT_FREQ] = 1924;
+		}
+	}
 
 	return 0;
 }
