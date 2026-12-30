@@ -1083,8 +1083,12 @@ static __init int init_domain(struct exynos_cpufreq_domain *domain,
 	 * tree and CAL. In case of min-freq, min frequency is selected
 	 * to bigger one.
 	 */
-if (!of_property_read_u32(dn, "max-freq", &val))
+if (!of_property_read_u32(dn, "qkernel,max-freq", &val))
 		domain->max_freq = min(domain->max_freq, val);
+#ifndef CONFIG_EXYNOS_HOTPLUG_GOVERNOR
+	else if (!of_property_read_u32(dn, "max-freq", &val))
+		domain->max_freq = min(domain->max_freq, val);
+#endif
 	if (!of_property_read_u32(dn, "min-freq", &val))
 		domain->min_freq = max(domain->min_freq, val);
 #ifdef CONFIG_SEC_PM

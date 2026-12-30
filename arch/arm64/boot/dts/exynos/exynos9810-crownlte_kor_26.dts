@@ -10762,7 +10762,7 @@
 		triple_freq = <0x1d5ba0>;
 		quad_freq = <0x1d5ba0>;
 		/* One active Big core: cap to 2,886,000 kHz and CAL maximum. */
-		single_freq = <0x2c0970>;
+		qkernel,single-freq = <0x2c0970>;
 		cal-id = <0xb040003>;
 	};
 
@@ -10839,6 +10839,7 @@
 			min-freq = <0x6f158>;
 			/* Q-Kernel ceiling: 2,002,000 kHz, capped by CAL/ASV OPPs. */
 			max-freq = <0x1e8c50>;
+			qkernel,max-freq = <0x1e8c50>;
 			policy-max = <0x1e8c50>;
 			pm_qos-min-class = <0x3>;
 			pm_qos-max-class = <0x4>;
@@ -10871,6 +10872,7 @@
 			min-freq = <0x9eb10>;
 			/* Q-Kernel ceiling: 2,886,000 kHz, capped by CAL/ASV OPPs. */
 			max-freq = <0x2c0970>;
+			qkernel,max-freq = <0x2c0970>;
 			policy-max = <0x2c0970>;
 			pm_qos-min-class = <0x5>;
 			pm_qos-max-class = <0x6>;

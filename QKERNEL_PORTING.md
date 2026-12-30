@@ -20,7 +20,7 @@
 ## Porting order
 
 1. Build and boot the unmodified TULPAR 2.0 Note9 baseline with the Q-Kernel config overlay.
-2. Apply the Note9 CPU ceilings (Little 2,002,000 kHz / Big 2,886,000 kHz) as requested ceilings only. `exynos-acme` filters CAL-provided OPPs by the DTS max; Hotplug Governor applies the optional single-Big-core ceiling. CAL/ECT and ASV remain the source of frequencies and voltages; no OPP or voltage is synthesized. Thermal trips and existing dual-/multi-core limits remain unchanged. Pending CI and on-device validation.
+2. Apply the Note9 CPU ceilings (Little 2,002,000 kHz / Big 2,886,000 kHz) as requested ceilings only. `exynos-acme` applies the namespaced `qkernel,max-freq` ceiling to CAL-provided OPPs; Hotplug Governor applies `qkernel,single-freq` for one active Big core. These namespaced properties avoid changing other Exynos9810 device targets. CAL/ECT and ASV remain the source of frequencies and voltages; no OPP or voltage is synthesized. Thermal trips and existing dual-/multi-core limits remain unchanged. Pending CI and on-device validation.
 3. Keep the existing MIF/INT ACPM + ECT MINLOCK constraint path. Do not rewrite the firmware tables; change constraints only if device logs demonstrate a real mismatch.
 4. Keep the existing GPU DVFS table and CAL fallback unchanged until a complete GPU CAL/DT frequency and voltage audit supports a change.
 5. Review and selectively port memory, ZRAM, reclaim, scheduler, battery, USB/DP, touchscreen and other Note9 improvements. Do not transplant unrelated or incompatible code wholesale.

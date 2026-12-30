@@ -1093,7 +1093,7 @@ static int __init exynos_hpgov_parse_dt(void)
 		goto exit;
 
 	/* Optional board ceiling; CAL remains the source of valid OPPs. */
-	if (!of_property_read_u32(np, "single_freq", &freq))
+	if (!of_property_read_u32(np, "qkernel,single-freq", &freq))
 		max_freq = min(freq, max_freq);
 	exynos_hpgov.maxfreq_table[SINGLE] = max_freq;
 
