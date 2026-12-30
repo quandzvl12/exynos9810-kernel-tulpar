@@ -6,8 +6,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 patch_exynos9810_wireguard()
 {
 	# Kbuild.include invokes this script through $(shell ...).
-	# Keep diagnostics off stdout so Make cannot parse them as rules.
-	python3 "$SCRIPT_DIR/patch-wireguard-exynos9810.py" >&2
+	# Silence successful checks; Python errors remain visible on stderr.
+	python3 "$SCRIPT_DIR/patch-wireguard-exynos9810.py" >/dev/null
 }
 
 
