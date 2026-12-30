@@ -13,16 +13,16 @@
 - Use Duhan's native Note9 build target and its CrownLTE device tree.
 - Apply the Q-Kernel config overlay after Duhan's common config fragment.
 - Keep `CONFIG_SEC_INPUT_BOOSTER` disabled.
-- Keep stock CAL/ECT and ASV/FVMAP voltage data. CPU frequency entries and voltages continue to come from CAL/ASV; the DTS ceilings only filter that table. Keep thermal trips and the Hotplug Governor's multi-core limits unchanged. The base defconfig currently leaves `CONFIG_EXYNOS_OCP` disabled, so do not assume the OCP handler is active.
+- Match the Q-Kernel 1.16 CPU ceiling implementation: `cpu_max_c1/c2` and `cpu_min_c1/c2` boot arguments, ACME clamping to CAL/ECT plus DTS, and `policy->max` clamped to the effective domain ceiling. CPU frequencies/voltages remain CAL/ASV sourced; no OPP or voltage is synthesized. Keep thermal trips and Hotplug Governor active-core limits unchanged.
 - Build with SELinux enforcing and KernelSU-Next enabled.
 - The known-good baseline remains unchanged in upstream and in the earlier baseline artifact; Q-Kernel-specific CPU ceilings are applied only on this working branch.
 
 ## Porting order
 
 1. Build and boot the unmodified TULPAR 2.0 Note9 baseline with the Q-Kernel config overlay.
-2. Apply the Note9 CPU ceilings (Little 2,002,000 kHz / Big 2,886,000 kHz) as requested ceilings only. `exynos-acme` applies the namespaced `qkernel,max-freq` ceiling to CAL-provided OPPs; Hotplug Governor applies `qkernel,single-freq` for one active Big core. These namespaced properties avoid changing other Exynos9810 device targets. CAL/ECT and ASV remain the source of frequencies and voltages; no OPP or voltage is synthesized. Thermal trips and existing dual-/multi-core limits remain unchanged. Pending CI and on-device validation.
-3. Keep the existing MIF/INT ACPM + ECT MINLOCK constraint path. Do not rewrite the firmware tables; change constraints only if device logs demonstrate a real mismatch.
-4. Keep the existing GPU DVFS table and CAL fallback unchanged until a complete GPU CAL/DT frequency and voltage audit supports a change.
+2. Match the Q-Kernel 1.16 CPU policy: default boot ceilings Little 2,002,000 kHz and Big 2,886,000 kHz (`cpu_max_c1/c2` may override them); default minimum floors Little 455,000 kHz and Big 650,000 kHz (`cpu_min_c1/c2` may override them). ACME clamps the requested max against CAL/ECT and DTS, filters the existing CAL/ASV table, and clamps policy max. The DTS UFC cross-cluster tables and Little MIF-performance constraint are updated to the same OPP envelope. Hotplug Governor keeps CAL maximum for one BIG core and DTS ceilings dual=0x234f10, triple/quad=0x202290. No voltage or OPP is fabricated.
+3. Preserve the MIF/INT ACPM + ECT MINLOCK path while keeping the Q-Kernel 1.16 Little-cluster MIF performance and UFC tables synchronized with the requested CPU envelope.
+4. Leave GPU DVFS unchanged in this CPU-only compatibility pass; audit the GPU table and CAL fallback separately before changing clocks.
 5. Review and selectively port memory, ZRAM, reclaim, scheduler, battery, USB/DP, touchscreen and other Note9 improvements. Do not transplant unrelated or incompatible code wholesale.
 
 ## Validation gates
