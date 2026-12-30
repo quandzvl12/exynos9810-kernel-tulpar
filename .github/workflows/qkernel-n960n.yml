@@ -53,6 +53,15 @@ jobs:
           test -f KernelSU-Next/kernel/Kbuild
           grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' arch/arm64/configs/qkernel_defconfig
 
+      - name: Install Google Clang 24.0.1
+        run: |
+          TOOLCHAIN="$GITHUB_WORKSPACE/../compiler/clang-24.0.1-r639965"
+          mkdir -p "$TOOLCHAIN"
+          curl -fL --retry 3 "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/mirror-goog-main-llvm-toolchain-source/clang-r639965.tar.gz" | tar -xz -C "$TOOLCHAIN"
+          test -x "$TOOLCHAIN/bin/clang"
+          test -d "$TOOLCHAIN/lib"
+          "$TOOLCHAIN/bin/clang" --version | head -1
+
       - name: Build N960N enforcing with KernelSU-Next
         env:
           DS_NONINTERACTIVE: '1'
