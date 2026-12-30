@@ -140,25 +140,38 @@ static int gpu_dvfs_governor_default(int utilization)
 
 static int gpu_dvfs_governor_interactive(int utilization)
 {
-	if ((dvfs->step > gpex_clock_get_table_idx(gpex_clock_get_max_clock())) &&
-	    (utilization > dvfs->table[dvfs->step].max_threshold)) {
-		int highspeed_level = gpex_clock_get_table_idx(dvfs->interactive.highspeed_clock);
-		if ((highspeed_level > 0) && (dvfs->step > highspeed_level) &&
-		    (utilization > dvfs->interactive.highspeed_load)) {
-			if (dvfs->interactive.delay_count == dvfs->interactive.highspeed_delay) {
-				dvfs->step = highspeed_level;
-				dvfs->interactive.delay_count = 0;
-			} else {
-				dvfs->interactive.delay_count++;
-			}
-		} else {
-			dvfs->step--;
+	int max_level = gpex_clock_get_table_idx(gpex_clock_get_max_clock());
+	int min_level = gpex_clock_get_table_idx(gpex_clock_get_min_clock());
+	int highspeed_level = gpex_clock_get_table_idx(dvfs->interactive.highspeed_clock);
+
+	/*
+	 * The highest OPP is table index 0. Check high-speed before the
+	 * per-step up threshold so its load trigger works from every lower OPP.
+	 * Only use it when the target is the highest CAL-backed OPP and the
+	 * platform maximum clock limit permits that frequency.
+	 */
+	if ((max_level >= 0) && (min_level >= max_level) &&
+	    (highspeed_level == max_level) && (highspeed_level <= min_level) &&
+	    (dvfs->interactive.highspeed_clock <= gpex_clock_get_max_clock_limit()) &&
+	    (dvfs->step > highspeed_level) &&
+	    (utilization >= dvfs->interactive.highspeed_load)) {
+		if (dvfs->interactive.delay_count >= dvfs->interactive.highspeed_delay) {
+			dvfs->step = highspeed_level;
 			dvfs->interactive.delay_count = 0;
+		} else {
+			dvfs->interactive.delay_count++;
 		}
 		if (dvfs->table[dvfs->step].clock > gpex_clock_get_max_clock_limit())
 			dvfs->step = gpex_clock_get_table_idx(gpex_clock_get_max_clock_limit());
 		dvfs->down_requirement = dvfs->table[dvfs->step].down_staycount;
-	} else if ((dvfs->step < gpex_clock_get_table_idx(gpex_clock_get_min_clock())) &&
+	} else if ((dvfs->step > max_level) &&
+		   (utilization > dvfs->table[dvfs->step].max_threshold)) {
+		dvfs->step--;
+		dvfs->interactive.delay_count = 0;
+		if (dvfs->table[dvfs->step].clock > gpex_clock_get_max_clock_limit())
+			dvfs->step = gpex_clock_get_table_idx(gpex_clock_get_max_clock_limit());
+		dvfs->down_requirement = dvfs->table[dvfs->step].down_staycount;
+	} else if ((dvfs->step < min_level) &&
 		   (utilization < dvfs->table[dvfs->step].min_threshold)) {
 		dvfs->interactive.delay_count = 0;
 		dvfs->down_requirement--;
@@ -171,7 +184,7 @@ static int gpu_dvfs_governor_interactive(int utilization)
 		dvfs->down_requirement = dvfs->table[dvfs->step].down_staycount;
 	}
 
-	DVFS_ASSERT(dvfs->step <= gpex_clock_get_table_idx(gpex_clock_get_min_clock()));
+	DVFS_ASSERT(dvfs->step <= min_level);
 
 	return 0;
 }

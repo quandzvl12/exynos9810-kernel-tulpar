@@ -67,8 +67,21 @@ jobs:
           ! grep -Eq 'qkernel,(max-freq|single-freq)' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           # GPU DVFS table is CAL/ASV-backed; absent top OPP must clamp to the highest matched row.
           grep -Fq 'gpu_dvfs_table_size = <0x7 0x7>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
-          grep -Fq 'gpu_dvfs_table = <0x91ff0 0x4e 0x64 0x5 0x1b5fd0 0x1dc130 0x0 0x8ba60 0x4e 0x5a 0x1' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
-          grep -Fq 'interactive_info = <0x91ff0 0x55 0x0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          grep -Fq 'gpu_dvfs_table = <0x91ff0 0x4b 0x64 0x5 0x1b5fd0 0x1dc130 0x0 0x8ba60 0x4e 0x5a 0x1' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          grep -Fq 'interactive_info = <0x91ff0 0x4b 0x0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          grep -Fq '(highspeed_level == max_level)' drivers/gpu/arm/exynos/frontend/gpu_dvfs_governor.c
+          grep -Fq '(utilization >= dvfs->interactive.highspeed_load)' drivers/gpu/arm/exynos/frontend/gpu_dvfs_governor.c
+          grep -Fq 'dvfs->step = highspeed_level;' drivers/gpu/arm/exynos/frontend/gpu_dvfs_governor.c
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("drivers/gpu/arm/exynos/frontend/gpu_dvfs_governor.c").read_text()
+          start = source.index("static int gpu_dvfs_governor_interactive(int utilization)\n{")
+          end = source.index("\nstatic int gpu_dvfs_governor_joint", start)
+          body = source[start:end]
+          assert body.index("utilization >= dvfs->interactive.highspeed_load") < body.index("utilization > dvfs->table[dvfs->step].max_threshold")
+          assert "highspeed_level == max_level" in body
+          assert "dvfs->interactive.highspeed_clock <= gpex_clock_get_max_clock_limit()" in body
+          PY
           grep -Fq 'gpu_max_clock = <0x91ff0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'gpu_max_clock_limit = <0x91ff0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'gpu_temp_throttling = <0x91ff0 0x854d0 0x6f158 0x52850 0x3f7a0 0x3f7a0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
