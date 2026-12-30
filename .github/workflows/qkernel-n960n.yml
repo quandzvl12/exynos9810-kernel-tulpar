@@ -1,4 +1,4 @@
-name: Q-Kernel N960N baseline (TULPAR 2.0)
+name: Q-Kernel N960N flashable ZIP (TULPAR 2.0)
 
 on:
   push:
@@ -120,5 +120,4 @@ jobs:
             arch/arm64/boot/Image
             arch/arm64/boot/dtb.img
           if-no-files-found: error
-          retention-days: 14
           retention-days: 14
