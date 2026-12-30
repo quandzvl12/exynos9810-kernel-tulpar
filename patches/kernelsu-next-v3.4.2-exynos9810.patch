@@ -1055,7 +1055,7 @@ diff --git a/kernel/preinit/runner/nolibc/sys/stat.h b/kernel/preinit/runner/nol
 +	return fstatat(AT_FDCWD, path, buf, AT_SYMLINK_NOFOLLOW);
 +}
 +
-+#elif defined(__aarch64__) && defined(__NR_newfstatat)
++#elif defined(__NR3264_fstatat)
 +
 +/*
 + * Linux 4.9 ARM64 has no statx syscall. Translate the native newfstatat
@@ -1091,7 +1091,7 @@ diff --git a/kernel/preinit/runner/nolibc/sys/stat.h b/kernel/preinit/runner/nol
 +	struct __nolibc_arm64_kernel_stat kst;
 +	long ret;
 +
-+	ret = my_syscall4(__NR_newfstatat, fd, path, &kst, flag);
++	ret = my_syscall4(__NR3264_fstatat, fd, path, &kst, flag);
 +	if (ret < 0)
 +		return __sysret(ret);
 +

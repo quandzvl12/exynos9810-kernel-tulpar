@@ -58,7 +58,7 @@ jobs:
           git -C KernelSU-Next apply --check "$GITHUB_WORKSPACE/patches/kernelsu-next-v3.4.2-exynos9810.patch"
           grep -Fq 'struct __kernel_timespec' patches/kernelsu-next-v3.4.2-exynos9810.patch
           grep -Fq 'struct __nolibc_arm64_kernel_stat' patches/kernelsu-next-v3.4.2-exynos9810.patch
-          grep -Fq 'my_syscall4(__NR_newfstatat, fd, path, &kst, flag)' patches/kernelsu-next-v3.4.2-exynos9810.patch
+          grep -Fq 'my_syscall4(__NR3264_fstatat, fd, path, &kst, flag)' patches/kernelsu-next-v3.4.2-exynos9810.patch
           grep -Fq 'TFD_TIMER_ABSTIME' patches/kernelsu-next-v3.4.2-exynos9810.patch
           grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' arch/arm64/configs/qkernel_defconfig
           grep -A2 'input_booster {' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts | grep -Fq 'status = "disabled";'
