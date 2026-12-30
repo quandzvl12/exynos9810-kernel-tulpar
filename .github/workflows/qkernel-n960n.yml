@@ -91,6 +91,7 @@ jobs:
           grep -Fq 'CONFIG_PROCESS_RECLAIM=y' arch/arm64/configs/duhan_defconfig
           grep -Fq 'headers_install INSTALL_HDR_PATH="$CR_DIR/usr"' ds-build.sh
           grep -Fq 'usr/include/linux/unistd.h' ds-build.sh
+          grep -Fq 'ERROR: KernelSU-Next preinit runner was not generated.' ds-build.sh
           python3 - <<'PY'
           from pathlib import Path
           script = Path("ds-build.sh").read_text()
@@ -158,7 +159,6 @@ jobs:
           test -s arch/arm64/boot/dtb.img
           # KernelSU preinit is required: headers_install must feed its static runner build.
           test -s usr/include/linux/unistd.h
-          test -s drivers/kernelsu/preinit/runner.elf
           grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' .config
           grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' .config
           grep -Fxq 'CONFIG_KSU=y' .config

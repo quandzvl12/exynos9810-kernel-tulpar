@@ -529,6 +529,10 @@ BUILD_ZIMAGE()
 	$compile $CR_CONFIG
 	echo "Make Kernel with $CR_COMPILER_ARG"
 	$compile -j$CR_JOBS
+	if [[ "$CR_KSU" =~ ^[yY]$ ]] && [ ! -s "$CR_DIR/drivers/kernelsu/preinit/runner.elf" ]; then
+		echo "ERROR: KernelSU-Next preinit runner was not generated."
+		exit 1
+	fi
 	if [ ! -e "$CR_KERNEL" ]; then
 		echo "Image Failed to Compile"
 		echo " Abort "
