@@ -227,11 +227,32 @@ compile="make ARCH=arm64 CC=clang"
 CR_COMPILER_ARG="$CR_CLANG"
 }
 
+# Install UAPI headers needed by KernelSU-Next's preinit runner.
+# Kbuild checks usr/include/linux/unistd.h every time CONFIG_KSU is evaluated.
+BUILD_INSTALL_KSU_HEADERS()
+{
+	if [[ "$CR_KSU" =~ ^[yY]$ ]]; then
+		echo "Preparing KernelSU-Next Preinit UAPI headers"
+		if ! $compile headers_install INSTALL_HDR_PATH="$CR_DIR/usr"; then
+			echo "ERROR: KernelSU-Next UAPI headers_install failed."
+			exit 1
+		fi
+		if [ ! -s "$CR_DIR/usr/include/linux/unistd.h" ]; then
+			echo "ERROR: KernelSU-Next Preinit UAPI header is missing after headers_install."
+			exit 1
+		fi
+	fi
+}
+
 # Clean-up Function
 BUILD_CLEAN()
 {
 if [[ "$CR_CLEAN" =~ ^[yY]$ ]]; then
+	# Export headers before Kbuild's initial CONFIG_KSU evaluation.
+	BUILD_INSTALL_KSU_HEADERS
 	$compile clean && $compile mrproper
+	# mrproper removes usr/, so export the headers again afterwards.
+	BUILD_INSTALL_KSU_HEADERS
 	rm -rf "$CR_DTB"
 	rm -rf "$CR_DTBO"
 	rm -rf "$CR_KERNEL"
@@ -258,6 +279,8 @@ else
 	rm -rf "$CR_DTS_SAMSUNG"/*.dtbo
 	rm -rf "$CR_DIR/.config"
 	rm -rf "$CR_DEFCONFIG/tmp_defconfig"
+	# Also prepare headers for dirty builds that skip mrproper.
+	BUILD_INSTALL_KSU_HEADERS
 fi
 }
 
@@ -499,18 +522,8 @@ BUILD_ZIMAGE()
 	echo " "
 	echo "Building zImage for $CR_VARIANT"
 	export LOCALVERSION=-$CR_LOCALVERSION
-	# KernelSU-Next preinit runner is built against exported kernel UAPI headers.
-	# Run this no-dot-config target before defconfig so Kbuild sees the headers
-	# on its first CONFIG_KSU evaluation, not only during the final compile.
-	if [[ "$CR_KSU" =~ ^[yY]$ ]]; then
-		echo "Installing exported UAPI headers for KernelSU-Next Preinit"
-		$compile headers_install INSTALL_HDR_PATH="$CR_DIR/usr"
-		if [ ! -s "$CR_DIR/usr/include/linux/unistd.h" ]; then
-			echo "ERROR: KernelSU-Next Preinit UAPI header is missing after headers_install."
-			exit 1
-		fi
-		echo "KernelSU-Next Preinit UAPI headers ready."
-	fi
+	# Final guard before Kbuild evaluates CONFIG_KSU during defconfig.
+	BUILD_INSTALL_KSU_HEADERS
 
 	echo "Make $CR_CONFIG"
 	$compile $CR_CONFIG

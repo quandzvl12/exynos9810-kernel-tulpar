@@ -94,9 +94,21 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           script = Path("ds-build.sh").read_text()
-          headers = script.index('headers_install INSTALL_HDR_PATH="$CR_DIR/usr"')
-          defconfig = script.index('$compile $CR_CONFIG', script.index('BUILD_ZIMAGE()'))
-          assert headers < defconfig
+          helper_start = script.index("BUILD_INSTALL_KSU_HEADERS()")
+          helper_end = script.index("# Clean-up Function", helper_start)
+          helper = script[helper_start:helper_end]
+          assert 'headers_install INSTALL_HDR_PATH="$CR_DIR/usr"' in helper
+          clean_start = script.index("BUILD_CLEAN()")
+          clean_end = script.index("# Kernel Name Function", clean_start)
+          clean = script[clean_start:clean_end]
+          mrproper = clean.index("$compile mrproper")
+          assert clean.index("BUILD_INSTALL_KSU_HEADERS") < clean.index("$compile clean")
+          assert clean.index("BUILD_INSTALL_KSU_HEADERS", mrproper) > mrproper
+          assert "BUILD_INSTALL_KSU_HEADERS" in clean[clean.index("else"):]
+          zimage_start = script.index("BUILD_ZIMAGE()")
+          zimage_end = script.index("# Device-Tree compile Function", zimage_start)
+          zimage = script[zimage_start:zimage_end]
+          assert zimage.index("BUILD_INSTALL_KSU_HEADERS") < zimage.index("$compile $CR_CONFIG")
           PY
           grep -Fq '{ .attr = { .name = "lrp", .mode = 0444 }, .show = sec_bat_show_attrs, .store = NULL },' drivers/battery_v2/sec_battery_sysfs.c
 
