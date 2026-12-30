@@ -1,0 +1,7 @@
+#
+# Q-Kernel Note9 policy overlay
+# Applied after Duhan's common feature fragment for N960F/N960N only.
+#
+# Keep Samsung SEC Input Booster out of the Note9 build.
+# It is not required by Q-Kernel and must not be linked into the image.
+# CONFIG_SEC_INPUT_BOOSTER is not set

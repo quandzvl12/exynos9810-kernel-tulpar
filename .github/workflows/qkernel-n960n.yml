@@ -1,0 +1,84 @@
+name: Q-Kernel N960N baseline (TULPAR 2.0)
+
+on:
+  push:
+    branches:
+      - qkernel-n960n-2.0-port
+    paths:
+      - '.github/workflows/qkernel-n960n.yml'
+      - 'ds-build.sh'
+      - 'arch/arm64/configs/**'
+      - 'arch/arm64/boot/dts/exynos/**'
+      - 'drivers/**'
+      - 'fs/**'
+      - 'include/**'
+      - 'kernel/**'
+      - 'mm/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qkernel-n960n-tulpar-v2
+  cancel-in-progress: false
+
+jobs:
+  build-note9-n960n:
+    name: Build Q-Kernel for SM-N960N
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout TULPAR 2.0 and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential cpio device-tree-compiler flex \
+            libelf-dev libssl-dev lz4 python3 python3-pip zip unzip \
+            zstd rsync
+
+      - name: Validate source and build script
+        run: |
+          bash -n ds-build.sh
+          test -f arch/arm64/configs/crownlte_defconfig
+          test -f arch/arm64/configs/kor_defconfig
+          test -f arch/arm64/configs/duhan_defconfig
+          test -f arch/arm64/configs/qkernel_defconfig
+          test -f DS/Ramdisk/ramdisk/fstab.samsungexynos9810
+          test -f KernelSU-Next/kernel/Kbuild
+          grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' arch/arm64/configs/qkernel_defconfig
+
+      - name: Build N960N enforcing with KernelSU-Next
+        env:
+          DS_NONINTERACTIVE: '1'
+          CR_TARGET: '6'
+          CR_COMPILER: '5'
+          CR_SELINUX: '2'
+          CR_KSU: 'y'
+          CR_ENG: 'n'
+          CR_CLEAN: 'y'
+          CR_MKZIP: 'n'
+        run: bash ds-build.sh
+
+      - name: Validate generated configuration and boot image
+        run: |
+          grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' .config
+          grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' .config
+          test -s arch/arm64/boot/Image
+          test -s arch/arm64/boot/dtb.img
+          compgen -G 'DS/Product/Q-Kernel-V2.0-N960N-*.img' >/dev/null
+
+      - name: Upload baseline boot image and build configuration
+        uses: actions/upload-artifact@v4
+        with:
+          name: Q-Kernel-TULPAR2-N960N-baseline
+          path: |
+            DS/Product/*.img
+            .config
+          if-no-files-found: error
+          retention-days: 14

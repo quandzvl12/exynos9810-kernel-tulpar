@@ -45,7 +45,7 @@ CR_DTBO=$CR_DIR/arch/$CR_ARCH/boot/dtbo.img
 CR_DEFCONFIG=$CR_DIR/arch/$CR_ARCH/configs
 # Kernel Name and Version
 CR_VERSION=V2.0
-CR_NAME=DS-TULPAR
+CR_NAME=Q-Kernel
 # Thread count
 CR_JOBS=$(nproc --all)
 # Target Android version
@@ -86,17 +86,18 @@ CR_VARIANT_N770F=N770F
 CR_CONFIG_9810=exynos9810_defconfig
 CR_CONFIG_SPLIT=NULL
 CR_CONFIG_DS=duhan_defconfig
+CR_CONFIG_QKERNEL=qkernel_defconfig
 CR_CONFIG_INTL=eur_defconfig
 CR_CONFIG_KOR=kor_defconfig
 CR_SELINUX="${CR_SELINUX:-2}"
-CR_KSU="${CR_KSU:-n}"
+CR_KSU="${CR_KSU:-y}"
 CR_ENG="${CR_ENG:-n}"
 CR_CLEAN="${CR_CLEAN:-n}"
 # Default Compilation
-DEFAULT_TARGET=3   # crownlte
-DEFAULT_COMPILER=4 # Google Clang 20
+DEFAULT_TARGET=6   # crownlte KOR (N960N)
+DEFAULT_COMPILER=5 # Google Clang 24
 DEFAULT_SELINUX=2  # enforce
-DEFAULT_KSU=n      # disabled
+DEFAULT_KSU=y      # enabled
 DEFAULT_ENG=n      # disabled
 DEFAULT_CLEAN=n    # dirty
 #####################################################
@@ -343,6 +344,11 @@ BUILD_GENERATE_CONFIG()
 	echo " DS	- $CR_CONFIG_DS "
 	cat "$CR_DEFCONFIG/$CR_CONFIG_DS" >> "$CR_DEFCONFIG/tmp_defconfig"
 	echo "" >> "$CR_DEFCONFIG/tmp_defconfig"
+	if [ "$CR_TARGET" = "3" ] || [ "$CR_TARGET" = "6" ]; then
+		echo " Q-Kernel - $CR_CONFIG_QKERNEL "
+		cat "$CR_DEFCONFIG/$CR_CONFIG_QKERNEL" >> "$CR_DEFCONFIG/tmp_defconfig"
+		echo "" >> "$CR_DEFCONFIG/tmp_defconfig"
+	fi
 	if [ -n "$CR_CONFIG_MACH" ]; then
 		echo " Target	- $CR_CONFIG_MACH "
 		echo "$CR_CONFIG_MACH=y" >> "$CR_DEFCONFIG/tmp_defconfig"
