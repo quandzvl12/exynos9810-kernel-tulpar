@@ -499,12 +499,9 @@ BUILD_ZIMAGE()
 	echo " "
 	echo "Building zImage for $CR_VARIANT"
 	export LOCALVERSION=-$CR_LOCALVERSION
-	echo "Make $CR_CONFIG"
-	$compile $CR_CONFIG
-
 	# KernelSU-Next preinit runner is built against exported kernel UAPI headers.
-	# Its Kbuild checks $(objtree)/usr/include/linux/unistd.h and disables
-	# preinit when the headers_install target has not populated that path.
+	# Run this no-dot-config target before defconfig so Kbuild sees the headers
+	# on its first CONFIG_KSU evaluation, not only during the final compile.
 	if [[ "$CR_KSU" =~ ^[yY]$ ]]; then
 		echo "Installing exported UAPI headers for KernelSU-Next Preinit"
 		$compile headers_install INSTALL_HDR_PATH="$CR_DIR/usr"
@@ -515,6 +512,8 @@ BUILD_ZIMAGE()
 		echo "KernelSU-Next Preinit UAPI headers ready."
 	fi
 
+	echo "Make $CR_CONFIG"
+	$compile $CR_CONFIG
 	echo "Make Kernel with $CR_COMPILER_ARG"
 	$compile -j$CR_JOBS
 	if [ ! -e "$CR_KERNEL" ]; then

@@ -91,6 +91,13 @@ jobs:
           grep -Fq 'CONFIG_PROCESS_RECLAIM=y' arch/arm64/configs/duhan_defconfig
           grep -Fq 'headers_install INSTALL_HDR_PATH="$CR_DIR/usr"' ds-build.sh
           grep -Fq 'usr/include/linux/unistd.h' ds-build.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("ds-build.sh").read_text()
+          headers = script.index('headers_install INSTALL_HDR_PATH="$CR_DIR/usr"')
+          defconfig = script.index('$compile $CR_CONFIG', script.index('BUILD_ZIMAGE()'))
+          assert headers < defconfig
+          PY
           grep -Fq '{ .attr = { .name = "lrp", .mode = 0444 }, .show = sec_bat_show_attrs, .store = NULL },' drivers/battery_v2/sec_battery_sysfs.c
 
       - name: Fetch and patch WireGuard for Exynos9810

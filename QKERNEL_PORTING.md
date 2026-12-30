@@ -10,7 +10,7 @@
 
 ## KernelSU preinit build preparation
 
-- When KernelSU-Next is enabled, run the kernel's standard `headers_install` target after defconfig and before compilation, exporting to the in-tree `usr` directory. This supplies `usr/include/linux/unistd.h` required by KernelSU-Next's preinit runner. The build must fail early if that exported UAPI header is still missing, and CI must verify that `drivers/kernelsu/preinit/runner.elf` was generated.
+- When KernelSU-Next is enabled, run the kernel's standard `headers_install` target before defconfig and before any Kbuild evaluation that needs KernelSU, exporting to the in-tree `usr` directory. This supplies `usr/include/linux/unistd.h` required by KernelSU-Next's preinit runner. The build must fail early if that exported UAPI header is still missing, and CI must verify that `drivers/kernelsu/preinit/runner.elf` was generated.
 
 ## Additional parity fixes
 
