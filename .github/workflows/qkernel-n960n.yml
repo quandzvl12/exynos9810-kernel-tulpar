@@ -60,6 +60,7 @@ jobs:
           bash -n scripts/fetch-latest-wireguard.sh
           python3 -m py_compile scripts/patch-wireguard-exynos9810.py
           bash scripts/fetch-latest-wireguard.sh
+          python3 scripts/patch-wireguard-exynos9810.py
           test -s net/wireguard/compat/compat.h
           test -s net/wireguard/queueing.h
           grep -q 'skb_reset_tc(skb);' net/wireguard/queueing.h
