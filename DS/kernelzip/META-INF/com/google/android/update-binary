@@ -29,14 +29,28 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
     chmod 755 /tmp/duhan/tools/*
     cd /tmp/duhan
 
+    # A standalone N960N package carries full images and must not be used on another model.
+    if [ -f N960N-kernel-full ] || [ -f N960N-dtb-full ]; then
+        if [ ! -s N960N-kernel-full ] || [ ! -s N960N-dtb-full ]; then
+            ui_print "! N960N package is incomplete"
+            rm -rf /tmp/duhan
+            exit 1
+        fi
+        if ! echo "$device" | grep -q 'N960[N]'; then
+            ui_print "! This Q-Kernel ZIP is only for Galaxy Note9 N960N"
+            rm -rf /tmp/duhan
+            exit 1
+        fi
+    fi
+
     bb=/tmp/duhan/tools/busybox
     boot=$($bb find /dev/block/platform -iname boot)
     is_n770=0
 
     ui_print " "
     ui_print "======================================"
-    ui_print "  fkv Installer"
-    ui_print "  DS-TULPAR-V2 Kernel by duhansysl"
+    ui_print "  @QKERNEL_VERSION@ Installer"
+    ui_print "  Q-Kernel for Galaxy Note9 N960N"
     ui_print "======================================"
     ui_print " "
 
@@ -68,8 +82,13 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
         sleep 1
     elif echo $device | grep 'N960[N]'; then
         ui_print "- Note9 N960N detected"
-        ./tools/bsdiff G960F-kernel kernel N960N-kernel
-        ./tools/bsdiff G960F-dtb extra N960N-dtb
+        if [ -s N960N-kernel-full ] && [ -s N960N-dtb-full ]; then
+            cp N960N-kernel-full kernel
+            cp N960N-dtb-full extra
+        else
+            ./tools/bsdiff G960F-kernel kernel N960N-kernel
+            ./tools/bsdiff G960F-dtb extra N960N-dtb
+        fi
         sleep 1
     elif echo $device | grep 'N770[F]'; then
         ui_print "- Note10 Lite N770F detected"
@@ -84,7 +103,7 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
         exit
     fi
 
-    ui_print "- Installing DS-TULPAR-V2 Kernel"
+    ui_print "- Installing Q-Kernel"
     cd /tmp/duhan && rm -rf /tmp/duhanKernel && mkdir -p /tmp/duhanKernel && cd /tmp/duhanKernel
     cp /tmp/duhan/tools/magiskboot imgtool && chmod 777 imgtool
     dd if=$boot of=/tmp/duhanKernel/old-boot.img bs=4096
@@ -113,8 +132,8 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
     rm -rf /tmp/duhan /tmp/duhanKernel
     ui_print " "
     ui_print "======================================"
-    ui_print "  fkv Installed!"
-    ui_print "  DS-TULPAR-V2 by duhansysl"
+    ui_print "  @QKERNEL_VERSION@ Installed!"
+    ui_print "  Based on TULPAR V2 by duhansysl"
     ui_print "  Reboot and enjoy!"
     ui_print "======================================"
     ui_print " "

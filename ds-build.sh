@@ -478,8 +478,14 @@ BUILD_OUT()
 	echo "$CR_VARIANT kernel build finished."
 	echo "Compiled DTB Size = $sizdT Kb"
 	echo "Kernel Image Size = $sizT Kb"
-	echo "Boot Image   Size = $sizkT Kb"
-	echo "$CR_PRODUCT/$CR_IMAGE_NAME.img Ready"
+	if [ "$CR_MKZIP" = "y" ] && [ -s "$CR_PRODUCT/$CR_IMAGE_NAME.zip" ]; then
+		sizpkg=$(du -k "$CR_PRODUCT/$CR_IMAGE_NAME.zip" | cut -f1)
+		echo "Flashable ZIP Size = $sizpkg Kb"
+		echo "$CR_PRODUCT/$CR_IMAGE_NAME.zip Ready"
+	else
+		echo "Boot Image   Size = $sizkT Kb"
+		echo "$CR_PRODUCT/$CR_IMAGE_NAME.img Ready"
+	fi
 	if [ "$CR_TARGET" = "7" ] && [ -e "$CR_PRODUCT/$CR_IMAGE_NAME-dtbo.img" ]; then
 		echo "$CR_PRODUCT/$CR_IMAGE_NAME-dtbo.img Ready"
 	fi
@@ -771,6 +777,49 @@ PACK_KERNEL_ZIP()
 {
 	echo "----------------------------------------------"
 	echo " Packing ZIP "
+
+	# Standalone Note9 KOR package: no G960F delta base is required.
+	if [ "$CR_TARGET" = "6" ] && [[ "${CR_STANDALONE_ZIP:-n}" =~ ^[yY]$ ]]; then
+		echo " Building standalone Q-Kernel ZIP for N960N "
+		if [ ! -s "$CR_KERNEL" ] || [ ! -s "$CR_DTB" ]; then
+			echo "ERROR: N960N kernel Image or DTB is missing."
+			exit 1
+		fi
+		if ! command -v zip >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+			echo "ERROR: zip and unzip are required for kernel ZIP packaging."
+			exit 1
+		fi
+
+		rm -rf "$CR_OUTZIP"
+		cp -r "$CR_ZIP" "$CR_OUTZIP"
+		mkdir -p "$CR_PRODUCT" "$CR_OUTZIP/duhan"
+		cp "$CR_KERNEL" "$CR_OUTZIP/duhan/N960N-kernel-full"
+		cp "$CR_DTB" "$CR_OUTZIP/duhan/N960N-dtb-full"
+		sed -i "s/@QKERNEL_VERSION@/$CR_IMAGE_NAME/g" "$CR_OUTZIP/META-INF/com/google/android/update-binary"
+
+		rm -f "$CR_PRODUCT/$CR_IMAGE_NAME.zip"
+		(cd "$CR_OUTZIP" && zip -qr "$CR_PRODUCT/$CR_IMAGE_NAME.zip" .)
+		if ! unzip -tq "$CR_PRODUCT/$CR_IMAGE_NAME.zip" >/dev/null; then
+			echo "ERROR: generated N960N kernel ZIP is corrupt."
+			exit 1
+		fi
+		if ! unzip -Z1 "$CR_PRODUCT/$CR_IMAGE_NAME.zip" | grep -Fxq "duhan/N960N-kernel-full"; then
+			echo "ERROR: N960N kernel payload is missing from ZIP."
+			exit 1
+		fi
+		if ! unzip -Z1 "$CR_PRODUCT/$CR_IMAGE_NAME.zip" | grep -Fxq "duhan/N960N-dtb-full"; then
+			echo "ERROR: N960N DTB payload is missing from ZIP."
+			exit 1
+		fi
+
+		sizdz=$(du -k "$CR_PRODUCT/$CR_IMAGE_NAME.zip" | cut -f1)
+		echo "----------------------------------------------"
+		echo "Q-Kernel N960N flashable ZIP created."
+		echo "Compiled Package Size = $sizdz Kb"
+		echo "$CR_PRODUCT/$CR_IMAGE_NAME.zip Ready"
+		echo "----------------------------------------------"
+		return 0
+	fi
 
 	CR_BASE_KERNEL=$CR_OUTZIP/duhan/G960F-kernel
 	CR_BASE_DTB=$CR_OUTZIP/duhan/G960F-dtb

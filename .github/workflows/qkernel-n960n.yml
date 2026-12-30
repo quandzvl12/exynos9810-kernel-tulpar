@@ -10,6 +10,7 @@ on:
       - 'arch/arm64/configs/**'
       - 'arch/arm64/boot/dts/exynos/**'
       - 'drivers/**'
+      - 'DS/kernelzip/**'
       - 'fs/**'
       - 'include/**'
       - 'kernel/**'
@@ -83,37 +84,41 @@ jobs:
           CR_KSU: 'y'
           CR_ENG: 'n'
           CR_CLEAN: 'y'
-          CR_MKZIP: 'n'
+          CR_MKZIP: 'y'
+          CR_STANDALONE_ZIP: 'y'
         run: bash ds-build.sh
 
-      - name: Validate generated configuration and boot image
+      - name: Validate N960N flashable kernel ZIP
         shell: bash
         run: |
           shopt -s nullglob
-          boot_images=(DS/Product/Q-Kernel-V2.0-N960N-*-KSU.img)
-          test "${#boot_images[@]}" -eq 1
-          boot_image="${boot_images[0]}"
-          prefix="${boot_image%.img}"
-          config_file="${prefix}.config"
-          kernel_file="${prefix}-Image"
-          dtb_file="${prefix}-dtb.img"
+          zip_files=(DS/Product/Q-Kernel-V2.0-N960N-*-KSU.zip)
+          test "${#zip_files[@]}" -eq 1
+          kernel_zip="${zip_files[0]}"
 
-          test -s "$boot_image"
-          test -s "$config_file"
-          test -s "$kernel_file"
-          test -s "$dtb_file"
-          grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' "$config_file"
-          grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' "$config_file"
-          grep -Fxq 'CONFIG_KSU=y' "$config_file"
-          grep -Fxq 'CONFIG_KSU_MANUAL_HOOK=y' "$config_file"
+          test -s "$kernel_zip"
+          test -s .config
+          test -s arch/arm64/boot/Image
+          test -s arch/arm64/boot/dtb.img
+          grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' .config
+          grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' .config
+          grep -Fxq 'CONFIG_KSU=y' .config
+          grep -Fxq 'CONFIG_KSU_MANUAL_HOOK=y' .config
+          unzip -tq "$kernel_zip" >/dev/null
+          unzip -p "$kernel_zip" duhan/N960N-kernel-full | cmp -s - arch/arm64/boot/Image
+          unzip -p "$kernel_zip" duhan/N960N-dtb-full | cmp -s - arch/arm64/boot/dtb.img
+          unzip -p "$kernel_zip" META-INF/com/google/android/update-binary > /tmp/qkernel-update-binary
+          bash -n /tmp/qkernel-update-binary
 
-      - name: Upload baseline boot image and build configuration
+      - name: Upload N960N flashable kernel ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Q-Kernel-TULPAR2-N960N-baseline
+          name: Q-Kernel-TULPAR2-N960N-KernelZIP
           path: |
-            DS/Product/*.img
-            DS/Product/*.config
-            DS/Product/*-Image
+            DS/Product/*.zip
+            .config
+            arch/arm64/boot/Image
+            arch/arm64/boot/dtb.img
           if-no-files-found: error
+          retention-days: 14
           retention-days: 14
