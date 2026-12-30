@@ -8,6 +8,14 @@
 - Working branch: `qkernel-n960n-2.0-port`.
 - Upstream branch `upstream-main` is kept untouched.
 
+## KernelSU preinit build preparation
+
+- When KernelSU-Next is enabled, run the kernel's standard `headers_install` target after defconfig and before compilation, exporting to the in-tree `usr` directory. This supplies `usr/include/linux/unistd.h` required by KernelSU-Next's preinit runner. The build must fail early if that exported UAPI header is still missing, and CI must verify that `drivers/kernelsu/preinit/runner.elf` was generated.
+
+## Additional parity fixes
+
+- Keep the battery `lrp` sysfs attribute read-only (0444, no store callback), matching the old Note9 source. Its display handler returns a fixed value and the store handler has no `LRP` case, so write permission was not useful.
+
 ## First-stage baseline
 
 - Use Duhan's native Note9 build target and its CrownLTE device tree.

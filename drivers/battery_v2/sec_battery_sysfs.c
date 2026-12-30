@@ -180,7 +180,7 @@ static struct device_attribute sec_battery_attrs[] = {
 	SEC_BATTERY_ATTR(batt_jig_gpio),
 	SEC_BATTERY_ATTR(ext_event),
 	SEC_BATTERY_ATTR(batt_full_capacity),
-	SEC_BATTERY_ATTR(lrp),
+	{ .attr = { .name = "lrp", .mode = 0444 }, .show = sec_bat_show_attrs, .store = NULL },
 };
 
 

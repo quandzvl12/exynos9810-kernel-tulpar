@@ -89,6 +89,9 @@ jobs:
           grep -Fq 'clk_info.gpu_max_clock_limit = clk_info.gpu_max_clock;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'REG("reclaim", S_IWUSR, proc_reclaim_operations)' fs/proc/base.c
           grep -Fq 'CONFIG_PROCESS_RECLAIM=y' arch/arm64/configs/duhan_defconfig
+          grep -Fq 'headers_install INSTALL_HDR_PATH="$CR_DIR/usr"' ds-build.sh
+          grep -Fq 'usr/include/linux/unistd.h' ds-build.sh
+          grep -Fq '{ .attr = { .name = "lrp", .mode = 0444 }, .show = sec_bat_show_attrs, .store = NULL },' drivers/battery_v2/sec_battery_sysfs.c
 
       - name: Fetch and patch WireGuard for Exynos9810
         run: |
@@ -134,6 +137,9 @@ jobs:
           test -s .config
           test -s arch/arm64/boot/Image
           test -s arch/arm64/boot/dtb.img
+          # KernelSU preinit is required: headers_install must feed its static runner build.
+          test -s usr/include/linux/unistd.h
+          test -s drivers/kernelsu/preinit/runner.elf
           grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' .config
           grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' .config
           grep -Fxq 'CONFIG_KSU=y' .config
