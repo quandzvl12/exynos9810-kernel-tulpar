@@ -600,6 +600,15 @@ PACK_BOOT_IMG()
 	fi
 	echo -n "SEANDROIDENFORCE" >> "$CR_AIK/image-new.img"
 	cp "$CR_AIK/image-new.img" "$CR_PRODUCT/$CR_IMAGE_NAME.img"
+	# Preserve build outputs before BUILD_CLEAN removes the working-tree files.
+	cp "$CR_AIK/split_img/boot.img-zImage" "$CR_PRODUCT/$CR_IMAGE_NAME-Image"
+	cp "$CR_AIK/split_img/boot.img-dtb" "$CR_PRODUCT/$CR_IMAGE_NAME-dtb.img"
+	if [ -s "$CR_DIR/.config" ]; then
+		cp "$CR_DIR/.config" "$CR_PRODUCT/$CR_IMAGE_NAME.config"
+	else
+		echo "ERROR: generated .config is missing before cleanup."
+		exit 1
+	fi
 	mv "$CR_AIK/image-new.img" "$CR_OUT/$CR_IMAGE_NAME.img"
 	sizkT=$(du -k "$CR_OUT/$CR_IMAGE_NAME.img" | cut -f1)
 	if [ "$CR_TARGET" = "7" ] && [ -e "$CR_DTBO" ]; then
