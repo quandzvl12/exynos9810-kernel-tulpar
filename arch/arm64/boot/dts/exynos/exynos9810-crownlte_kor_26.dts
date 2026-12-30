@@ -10761,6 +10761,8 @@
 		dual_freq = <0x234f10>;
 		triple_freq = <0x1d5ba0>;
 		quad_freq = <0x1d5ba0>;
+		/* One active Big core: cap to 2,886,000 kHz and CAL maximum. */
+		single_freq = <0x2c0970>;
 		cal-id = <0xb040003>;
 	};
 
@@ -10835,6 +10837,9 @@
 			cal-id = <0xb040002>;
 			dm-type = <0x0>;
 			min-freq = <0x6f158>;
+			/* Q-Kernel ceiling: 2,002,000 kHz, capped by CAL/ASV OPPs. */
+			max-freq = <0x1e8c50>;
+			policy-max = <0x1e8c50>;
 			pm_qos-min-class = <0x3>;
 			pm_qos-max-class = <0x4>;
 			#cooling-cells = <0x2>;
@@ -10864,8 +10869,9 @@
 			cal-id = <0xb040003>;
 			dm-type = <0x1>;
 			min-freq = <0x9eb10>;
-			max-freq = <0x1d5ba0>;
-			policy-max = <0x1d5ba0>;
+			/* Q-Kernel ceiling: 2,886,000 kHz, capped by CAL/ASV OPPs. */
+			max-freq = <0x2c0970>;
+			policy-max = <0x2c0970>;
 			pm_qos-min-class = <0x5>;
 			pm_qos-max-class = <0x6>;
 			pm_qos-booting = <0x1d5ba0>;

@@ -55,6 +55,9 @@ jobs:
           test -f KernelSU-Next/kernel/Kbuild
           grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' arch/arm64/configs/qkernel_defconfig
           grep -A2 'input_booster {' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts | grep -Fq 'status = "disabled";'
+          grep -Fq 'max-freq = <0x1e8c50>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          grep -Fq 'max-freq = <0x2c0970>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          grep -Fq 'single_freq = <0x2c0970>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
 
       - name: Fetch and patch WireGuard for Exynos9810
         run: |

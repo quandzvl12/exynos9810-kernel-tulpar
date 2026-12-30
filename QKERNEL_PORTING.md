@@ -13,16 +13,16 @@
 - Use Duhan's native Note9 build target and its CrownLTE device tree.
 - Apply the Q-Kernel config overlay after Duhan's common config fragment.
 - Keep `CONFIG_SEC_INPUT_BOOSTER` disabled.
-- Keep stock CAL/ECT, ASV/FVMAP voltage data, OCP, thermal trips and active-core limits.
+- Keep stock CAL/ECT and ASV/FVMAP voltage data. CPU frequency entries and voltages continue to come from CAL/ASV; the DTS ceilings only filter that table. Keep thermal trips and the Hotplug Governor's multi-core limits unchanged. The base defconfig currently leaves `CONFIG_EXYNOS_OCP` disabled, so do not assume the OCP handler is active.
 - Build with SELinux enforcing and KernelSU-Next enabled.
-- Do not apply CPU/GPU overclock changes in the baseline commit.
+- The known-good baseline remains unchanged in upstream and in the earlier baseline artifact; Q-Kernel-specific CPU ceilings are applied only on this working branch.
 
 ## Porting order
 
 1. Build and boot the unmodified TULPAR 2.0 Note9 baseline with the Q-Kernel config overlay.
-2. Port the Note9 CPU ceilings (Little 2,002,000 kHz / Big 2,886,000 kHz) as requested ceilings only. Preserve firmware CAL/ECT and ASV voltage sources; clamp to real OPPs and device-tree limits; preserve OCP, thermal and active-big-core ceilings.
-3. Port the required MIF/INT constraint updates only after validating the corresponding firmware tables and the new TULPAR APIs.
-4. Port GPU DVFS changes only when every requested clock maps to a real CAL/DT entry. Keep the upstream fallback that limits the GPU maximum to the highest level present in both tables.
+2. Apply the Note9 CPU ceilings (Little 2,002,000 kHz / Big 2,886,000 kHz) as requested ceilings only. `exynos-acme` filters CAL-provided OPPs by the DTS max; Hotplug Governor applies the optional single-Big-core ceiling. CAL/ECT and ASV remain the source of frequencies and voltages; no OPP or voltage is synthesized. Thermal trips and existing dual-/multi-core limits remain unchanged. Pending CI and on-device validation.
+3. Keep the existing MIF/INT ACPM + ECT MINLOCK constraint path. Do not rewrite the firmware tables; change constraints only if device logs demonstrate a real mismatch.
+4. Keep the existing GPU DVFS table and CAL fallback unchanged until a complete GPU CAL/DT frequency and voltage audit supports a change.
 5. Review and selectively port memory, ZRAM, reclaim, scheduler, battery, USB/DP, touchscreen and other Note9 improvements. Do not transplant unrelated or incompatible code wholesale.
 
 ## Validation gates
