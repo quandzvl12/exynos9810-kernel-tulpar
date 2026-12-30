@@ -4380,7 +4380,7 @@
 	};
 
 	input_booster {
-		status = "okay";
+		status = "disabled";
 		compatible = "input_booster";
 		max_resource_count = [37 00];
 		#address-cells = <1>;
