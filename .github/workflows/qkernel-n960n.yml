@@ -67,6 +67,29 @@ jobs:
           grep -Fq 'unsigned long arg_cpu_max_c1 = 2002000;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'unsigned long arg_cpu_max_c2 = 2886000;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'policy->max = min((unsigned int)max, domain->max_freq);' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'unsigned int exynos_hpgov_get_max_freq(unsigned int cpu)' drivers/soc/samsung/exynos-hotplug_governor.c
+          grep -Fq 'exynos_cpufreq_hpgov_limit_target(domain, policy' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'dm = list_first_entry(&domain->dm_list, struct exynos_cpufreq_dm, list);' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'if (&dm->list == &domain->dm_list)' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'domain->dm_registered = !ret;' drivers/cpufreq/exynos-acme.c
+          ! grep -Fq 'BUG_ON(true);' drivers/soc/samsung/exynos-hotplug_governor.c
+          ! grep -Fq 'BUG_ON(1);' drivers/soc/samsung/exynos-hotplug_governor.c
+          ! grep -Fq 'BUG_ON(1);' drivers/cpufreq/exynos-acme.c
+          ! grep -Fq 'panic("I/O error(-EIO) occurs while CPU%d comes online' drivers/soc/samsung/exynos-cpu_hotplug.c
+          python3 - <<'PY'
+          from pathlib import Path
+          acme = Path("drivers/cpufreq/exynos-acme.c").read_text()
+          start = acme.index("static int init_constraint_table_ect")
+          end = acme.index("static int init_constraint_table_dt", start)
+          body = acme[start:end]
+          loop = body.index("for (index = 0; index < domain->table_size; index++)")
+          assert body.index("bool valid_row = false;", loop) < body.index("for (c_index", loop)
+          assert "ret = init_dm(domain, dn);" in acme
+          assert "dm = list_next_entry(dm, list);" in acme
+          assert acme.index("dm = list_first_entry(&domain->dm_list") < acme.index("for_each_child_of_node(root, child)", acme.index("static int init_dm"))
+          hpgov = Path("drivers/soc/samsung/exynos-hotplug_governor.c").read_text()
+          assert "cur_mode < SINGLE || cur_mode > QUAD" in hpgov
+          PY
           grep -Fq 'max-freq = <0x2c0970>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'dual_freq = <0x234f10>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'triple_freq = <0x202290>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts

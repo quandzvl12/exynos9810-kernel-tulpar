@@ -26,18 +26,11 @@ static int cpu_hotplug_in(const struct cpumask *mask)
 		ret = cpu_up(cpu);
 		if (ret) {
 			/*
-			 * -EIO means core fail to come online by itself
-			 * it is critical error
+			 * Keep the failed core offline. The caller's delayed-work path
+			 * retries the request; one CPU_ON failure must not panic all CPUs.
 			 */
-			if (ret == -EIO)
-				panic("I/O error(-EIO) occurs while CPU%d comes online\n", cpu);
-
-			/*
-			 * If it fails to enable cpu,
-			 * it cancels cpu hotplug request and retries later.
-			 */
-			pr_err("%s: Failed to hotplug in CPU%d with error %d\n",
-								__func__, cpu, ret);
+			pr_err("%s: Failed to hotplug in CPU%d with error %d; leaving it offline\n",
+				__func__, cpu, ret);
 			break;
 		}
 	}

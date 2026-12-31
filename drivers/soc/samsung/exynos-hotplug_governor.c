@@ -124,26 +124,23 @@ enum {
 	QUAD = 4,
 };
 
-void exynos_hpgov_validate_scale(unsigned int cpu, unsigned int target_freq)
+unsigned int exynos_hpgov_get_max_freq(unsigned int cpu)
 {
 	struct cpumask mask;
 	unsigned int max_freq;
 	int cur_mode;
 
-	if (cpumask_test_cpu(cpu, cpu_coregroup_mask(0)) || !exynos_hpgov.enabled)
-		return;
+	if (cpumask_test_cpu(cpu, cpu_coregroup_mask(0)) ||
+	    !READ_ONCE(exynos_hpgov.enabled))
+		return 0;
 
 	cpumask_and(&mask, cpu_online_mask, cpu_coregroup_mask(4));
 	cur_mode = cpumask_weight(&mask);
-	max_freq = exynos_hpgov.maxfreq_table[cur_mode];
+	if (cur_mode < SINGLE || cur_mode > QUAD)
+		return 0;
 
-	if (max_freq < target_freq) {
-		pr_info("%s: max_freq %u, target_freq %u, cur_mode %d\n",
-			__func__, max_freq, target_freq, cur_mode);
-		BUG_ON(true);
-	}
-
-	return;
+	max_freq = READ_ONCE(exynos_hpgov.maxfreq_table[cur_mode]);
+	return max_freq;
 }
 
 void exynos_hpgov_validate_hpin(unsigned int cpu)
@@ -158,12 +155,17 @@ void exynos_hpgov_validate_hpin(unsigned int cpu)
 
 	cpumask_and(&mask, cpu_online_mask, cpu_coregroup_mask(4));
 	next_mode = cpumask_weight(&mask) + 1;
-	max_freq = exynos_hpgov.maxfreq_table[next_mode];
+	if (next_mode < SINGLE || next_mode > QUAD)
+		return;
+
+	max_freq = READ_ONCE(exynos_hpgov.maxfreq_table[next_mode]);
 	cur_freq = (unsigned int)cal_dfs_get_rate(exynos_hpgov.cal_id);
 	pr_debug("%s: max_freq %d, cur_freq %d, next_mode %d \n",
 			__func__, max_freq, cur_freq, next_mode);
 
-	BUG_ON(max_freq < cur_freq);
+	if (max_freq && cur_freq && cur_freq > max_freq)
+		pr_warn_ratelimited("%s: current Big frequency %u kHz exceeds next core-count ceiling %u kHz (mode %d)\n",
+				    __func__, cur_freq, max_freq, next_mode);
 
 	return;
 }
@@ -1016,8 +1018,13 @@ static int exynos_hp_gov_pm_suspend_notifier(struct notifier_block *notifier,
 	if (online_cnt > cpumask_weight(cpu_coregroup_mask(0)))
 		while (cpumask_weight(cpu_online_mask) < online_cnt) {
 			msleep(3);
-			if (time_after(jiffies, timeout))
-				BUG_ON(1);
+			if (time_after(jiffies, timeout)) {
+				pr_err("%s: timed out waiting for %d CPUs during suspend; aborting suspend instead of crashing\n",
+				       __func__, online_cnt);
+				pm_qos_update_request(&hpgov_suspend_pm_qos,
+						      PM_QOS_CPU_ONLINE_MIN_DEFAULT_VALUE);
+				return NOTIFY_BAD;
+			}
 		}
 
 	exynos_hpgov.suspend = true;

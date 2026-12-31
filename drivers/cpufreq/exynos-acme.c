@@ -216,17 +216,59 @@ static int post_scale(void)
 	return 0;
 }
 
+/*
+ * The hotplug governor has a different maximum for one, two, three or four
+ * online M3 cores. Resolve that ceiling against the OPPs already admitted
+ * from CAL so a governor request cannot trip a fatal hotplug assertion.
+ */
+static unsigned int exynos_cpufreq_hpgov_limit_target(
+		struct exynos_cpufreq_domain *domain,
+		struct cpufreq_policy *policy, unsigned int target_freq)
+{
+	unsigned int ceiling, floor = 0;
+	unsigned int i;
+
+	ceiling = exynos_hpgov_get_max_freq(policy->cpu);
+	if (!ceiling || target_freq <= ceiling)
+		return target_freq;
+
+	for (i = 0; i < domain->table_size; i++) {
+		unsigned int freq = domain->freq_table[i].frequency;
+
+		if (freq == CPUFREQ_ENTRY_INVALID ||
+		    freq == CPUFREQ_TABLE_END || freq > ceiling)
+			continue;
+		floor = max(floor, freq);
+	}
+
+	if (!floor || floor < READ_ONCE(policy->min)) {
+		pr_warn_ratelimited("domain%d: no admitted OPP satisfies Big core-count ceiling %u kHz (requested %u, policy min %u)\n",
+				domain->id, ceiling, target_freq,
+				READ_ONCE(policy->min));
+		return 0;
+	}
+
+	pr_warn_ratelimited("domain%d: clamp requested %u kHz to %u kHz for current Big core count (ceiling %u kHz)\n",
+			domain->id, target_freq, floor, ceiling);
+	return floor;
+}
+
 static int scale(struct exynos_cpufreq_domain *domain,
 				struct cpufreq_policy *policy,
 				unsigned int target_freq)
 {
 	int ret;
-	struct cpufreq_freqs freqs = {
-		.cpu		= policy->cpu,
-		.old		= domain->old,
-		.new		= target_freq,
-		.flags		= 0,
-	};
+	struct cpufreq_freqs freqs;
+
+	target_freq = exynos_cpufreq_hpgov_limit_target(domain, policy,
+						       target_freq);
+	if (!target_freq)
+		return -ERANGE;
+
+	freqs.cpu = policy->cpu;
+	freqs.old = domain->old;
+	freqs.new = target_freq;
+	freqs.flags = 0;
 
 	cpufreq_freq_transition_begin(policy, &freqs);
 	exynos_ss_freq(domain->id, domain->old, target_freq, ESS_FLAG_IN);
@@ -235,10 +277,7 @@ static int scale(struct exynos_cpufreq_domain *domain,
 	if (ret)
 		goto fail_scale;
 
-	/* check cur target freq */
-	exynos_hpgov_validate_scale(policy->cpu, target_freq);
-
-	/* Scale frequency by hooked function, set_freq() */
+	/* This final guard also covers direct DM / QoS target paths. */
 	ret = set_freq(domain, target_freq);
 	if (ret)
 		goto fail_scale;
@@ -325,6 +364,7 @@ static int __exynos_cpufreq_target(struct cpufreq_policy *policy,
 				  unsigned int relation)
 {
 	struct exynos_cpufreq_domain *domain = find_domain(policy->cpu);
+	unsigned int real_freq;
 	int index;
 	int ret = 0;
 
@@ -336,10 +376,12 @@ static int __exynos_cpufreq_target(struct cpufreq_policy *policy,
 	if (!domain->enabled)
 		goto out;
 
-	if (domain->old != get_freq(domain)) {
-		pr_err("oops, inconsistency between domain->old:%d, real clk:%d\n",
-			domain->old, get_freq(domain));
-		BUG_ON(1);
+	real_freq = get_freq(domain);
+	if (domain->old != real_freq) {
+		pr_warn_ratelimited("domain%d: resync stale software clock %u kHz to CAL clock %u kHz\n",
+				domain->id, domain->old, real_freq);
+		/* CAL / hotplug can update the hardware clock outside this target call. */
+		domain->old = real_freq;
 	}
 
 	/*
@@ -387,6 +429,10 @@ static int exynos_cpufreq_target(struct cpufreq_policy *policy,
 		return -EINVAL;
 
 	target_freq = apply_pm_qos(domain, policy, target_freq);
+	target_freq = exynos_cpufreq_hpgov_limit_target(domain, policy,
+						       target_freq);
+	if (!target_freq)
+		return -ERANGE;
 
 	if (list_empty(&domain->dm_list))
 		return __exynos_cpufreq_target(policy, target_freq, relation);
@@ -959,7 +1005,6 @@ static int init_constraint_table_ect(struct exynos_cpufreq_domain *domain,
 	struct ect_minlock_domain *ect_domain;
 	const char *ect_name;
 	unsigned int index, c_index;
-	bool valid_row = false;
 	int ret;
 
 	if (dm->c.constraint_dm_type != DM_MIF)
@@ -974,11 +1019,16 @@ static int init_constraint_table_ect(struct exynos_cpufreq_domain *domain,
 		return -ENODEV;
 
 	ect_domain = ect_minlock_get_domain(block, (char *)ect_name);
-	if (!ect_domain)
+	if (!ect_domain && domain->dm_type == DM_CPU_CL0 &&
+	    dm->c.constraint_type == CONSTRAINT_MIN &&
+	    !strcmp(dn->name, "mif-skew") && !strcmp(ect_name, "dvfs_cpucl0"))
+		return -ENOENT;
+	if (!ect_domain || ect_domain->num_of_level <= 0 || !ect_domain->level)
 		return -ENODEV;
 
 	for (index = 0; index < domain->table_size; index++) {
 		unsigned int freq = domain->freq_table[index].frequency;
+		bool valid_row = false;
 
 		for (c_index = 0; c_index < ect_domain->num_of_level; c_index++) {
 			/* find row same as frequency */
@@ -1016,14 +1066,17 @@ static int init_constraint_table_dt(struct exynos_cpufreq_domain *domain,
 	 * table is allocated.
 	 */
 	size = of_property_count_u32_elems(dn, "table");
-	if (size < 0)
-		return size;
+	if (size <= 0 || size % 2)
+		return -EINVAL;
 
-	table = kzalloc(sizeof(struct exynos_dm_freq) * size / 2, GFP_KERNEL);
+	table = kcalloc(size / 2, sizeof(*table), GFP_KERNEL);
 	if (!table)
 		return -ENOMEM;
 
-	of_property_read_u32_array(dn, "table", (unsigned int *)table, size);
+	if (of_property_read_u32_array(dn, "table", (unsigned int *)table, size)) {
+		kfree(table);
+		return -EINVAL;
+	}
 	for (index = 0; index < domain->table_size; index++) {
 		unsigned int freq = domain->freq_table[index].frequency;
 
@@ -1065,38 +1118,50 @@ static int init_dm(struct exynos_cpufreq_domain *domain,
 	if (ret)
 		return ret;
 
-	dm = list_entry(&domain->dm_list, struct exynos_cpufreq_dm, list);
-	root = of_find_node_by_name(dn, "dm-constraints");
+	root = of_get_child_by_name(dn, "dm-constraints");
+	if (!root)
+		return -ENOENT;
+
+	dm = list_first_entry(&domain->dm_list, struct exynos_cpufreq_dm, list);
 	for_each_child_of_node(root, child) {
-		/*
-		 * Initialize DVFS Manaver constraints
-		 * - constraint_type : minimum or maximum constraint
-		 * - constraint_dm_type : cpu/mif/int/.. etc
-		 * - guidance : constraint from chipset characteristic
-		 * - freq_table : constraint table
-		 */
-		dm = list_next_entry(dm, list);
-
-		of_property_read_u32(child, "const-type", &dm->c.constraint_type);
-		of_property_read_u32(child, "dm-type", &dm->c.constraint_dm_type);
-
-		if (of_property_read_bool(child, "guidance")) {
-			dm->c.guidance = true;
-			if (init_constraint_table_ect(domain, dm, child))
-				continue;
-		} else {
-			if (init_constraint_table_dt(domain, dm, child))
-				continue;
+		if (&dm->list == &domain->dm_list) {
+			ret = -EINVAL;
+			goto fail;
 		}
 
-		dm->c.table_length = domain->table_size;
+		ret = of_property_read_u32(child, "const-type", &dm->c.constraint_type);
+		if (ret)
+			goto fail;
+		ret = of_property_read_u32(child, "dm-type", &dm->c.constraint_dm_type);
+		if (ret)
+			goto fail;
 
+		dm->c.guidance = of_property_read_bool(child, "guidance");
+		if (dm->c.guidance) {
+			ret = init_constraint_table_ect(domain, dm, child);
+			if (ret == -ENOENT)
+				goto next_constraint;
+		} else {
+			ret = init_constraint_table_dt(domain, dm, child);
+		}
+		if (ret)
+			goto fail;
+
+		dm->c.table_length = domain->table_size;
 		ret = register_exynos_dm_constraint_table(domain->dm_type, &dm->c);
 		if (ret)
-			return ret;
+			goto fail;
+
+next_constraint:
+		dm = list_next_entry(dm, list);
 	}
 
-	return register_exynos_dm_freq_scaler(domain->dm_type, dm_scaler);
+	ret = register_exynos_dm_freq_scaler(domain->dm_type, dm_scaler);
+	domain->dm_registered = !ret;
+fail:
+	of_node_put(child);
+	of_node_put(root);
+	return ret;
 }
 
 unsigned long arg_cpu_min_c1 = 455000;
@@ -1250,15 +1315,20 @@ static __init int init_domain(struct exynos_cpufreq_domain *domain,
 	if (ret)
 		return ret;
 
-	/*
-	 * Initialize CPUFreq DVFS Manager
-	 * DVFS Manager is the optional function, it does not check return value
-	 */
-	init_dm(domain, dn);
+	ret = init_dm(domain, dn);
+	if (ret) {
+		pm_qos_remove_notifier(domain->pm_qos_min_class,
+				       &domain->pm_qos_min_notifier);
+		pm_qos_remove_notifier(domain->pm_qos_max_class,
+				       &domain->pm_qos_max_notifier);
+		pm_qos_remove_request(&domain->min_qos_req);
+		pm_qos_remove_request(&domain->max_qos_req);
+		return ret;
+	}
 
 	pr_info("Complete to initialize cpufreq-domain%d\n", domain->id);
 
-	return ret;
+	return 0;
 }
 
 static __init int early_init_domain(struct exynos_cpufreq_domain *domain,
@@ -1309,7 +1379,8 @@ static __init void __free_domain(struct exynos_cpufreq_domain *domain)
 static __init void free_domain(struct exynos_cpufreq_domain *domain)
 {
 	list_del(&domain->list);
-	unregister_exynos_dm_freq_scaler(domain->dm_type);
+	if (domain->dm_registered)
+		unregister_exynos_dm_freq_scaler(domain->dm_type);
 
 	__free_domain(domain);
 }
@@ -1351,24 +1422,30 @@ static __init struct exynos_cpufreq_domain *alloc_domain(struct device_node *dn)
 	return domain;
 #endif
 
-	root = of_find_node_by_name(dn, "dm-constraints");
+	root = of_get_child_by_name(dn, "dm-constraints");
 	for_each_child_of_node(root, child) {
 		struct exynos_cpufreq_dm *dm;
 
 		dm = kzalloc(sizeof(struct exynos_cpufreq_dm), GFP_KERNEL);
 		if (!dm)
-			goto free;
+			goto free_nodes;
 
 		dm->c.freq_table = kzalloc(sizeof(struct exynos_dm_freq)
 					* domain->table_size, GFP_KERNEL);
-		if (!dm->c.freq_table)
-			goto free;
+		if (!dm->c.freq_table) {
+			kfree(dm);
+			goto free_nodes;
+		}
 
 		list_add_tail(&dm->list, &domain->dm_list);
 	}
 
+	of_node_put(root);
 	return domain;
 
+free_nodes:
+	of_node_put(child);
+	of_node_put(root);
 free:
 	__free_domain(domain);
 

@@ -22,10 +22,13 @@ void exynos_hpgov_update_rq_load(int cpu);
 int exynos_hpgov_update_cpu_capacity(int cpu);
 #ifdef CONFIG_EXYNOS_HOTPLUG_GOVERNOR
 void exynos_hpgov_validate_hpin(unsigned int cpu);
-void exynos_hpgov_validate_scale(unsigned int cpu, unsigned int target_freq);
+unsigned int exynos_hpgov_get_max_freq(unsigned int cpu);
 #else
 static inline void exynos_hpgov_validate_hpin(unsigned int cpu) {};
-static inline void exynos_hpgov_validate_scale(unsigned int cpu, unsigned int target_freq) {};
+static inline unsigned int exynos_hpgov_get_max_freq(unsigned int cpu)
+{
+	return 0;
+}
 #endif
 
 #define UPDATE_ONLINE_CPU (1)
