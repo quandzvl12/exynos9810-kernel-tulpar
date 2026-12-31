@@ -46,6 +46,10 @@ struct exynos_cpufreq_domain {
 
 	unsigned int			max_freq;
 	unsigned int			min_freq;
+	/* CAL/DT limits before validated board-specific OPP extensions. */
+	unsigned int			base_max_freq;
+	unsigned int			base_min_freq;
+	unsigned int			requested_min_freq;
 #ifdef CONFIG_SEC_PM
 	unsigned int			max_usable_freq;
 	unsigned int			min_usable_freq;

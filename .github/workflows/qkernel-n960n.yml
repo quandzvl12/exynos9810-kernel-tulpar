@@ -62,11 +62,29 @@ jobs:
           grep -Fq 'TFD_TIMER_ABSTIME' patches/kernelsu-next-v3.4.2-exynos9810.patch
           grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' arch/arm64/configs/qkernel_defconfig
           grep -A2 'input_booster {' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts | grep -Fq 'status = "disabled";'
-          grep -Fq 'unsigned long arg_cpu_min_c1 = 455000;' drivers/cpufreq/exynos-acme.c
-          grep -Fq 'unsigned long arg_cpu_min_c2 = 650000;' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'unsigned long arg_cpu_min_c1 = 208000;' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'unsigned long arg_cpu_min_c2 = 598000;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'unsigned long arg_cpu_max_c1 = 2002000;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'unsigned long arg_cpu_max_c2 = 2886000;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'policy->max = min((unsigned int)max, domain->max_freq);' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'cal_dfs_get_opp_voltage(domain->cal_id, rate, &voltage)' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'cadenza,extra-low-opp-khz = <208000 299000>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          grep -Fq 'cadenza,extra-low-opp-khz = <598000>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          grep -Fq 'static int fvmap_match_opp' drivers/soc/samsung/cal-if/fvmap.c
+          python3 - <<'PY'
+          from pathlib import Path
+          ect = Path("drivers/soc/samsung/ect_parser.c").read_text()
+          start = ect.index("static int ect_parse_gen_param_table")
+          end = ect.index("static int ect_parse_gen_param_header", start)
+          body = ect[start:end]
+          assert "MINMAX_MIN_FREQ" not in body
+          assert "MINMAX_MAX_FREQ" in body
+          acme = Path("drivers/cpufreq/exynos-acme.c").read_text()
+          assert "domain->base_min_freq = domain->min_freq;" in acme
+          assert "exynos_cpufreq_table_ceil" in acme
+          assert "dev_pm_opp_add(dev, rate * 1000UL, voltage)" in acme
+          assert "rate_count != domain->table_size || voltage_count != rate_count" in acme
+          PY
           grep -Fq 'max-freq = <0x2c0970>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'dual_freq = <0x234f10>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'triple_freq = <0x202290>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
