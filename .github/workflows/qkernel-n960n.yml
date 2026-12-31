@@ -5,6 +5,7 @@ on:
     branches:
       - qkernel-n960n-2.0-port
       - fix/n960n-asv-opp-validation
+      - fix/n960n-dm-acpm-recovery
     paths:
       - '.github/workflows/qkernel-n960n.yml'
       - 'ds-build.sh'
@@ -92,6 +93,12 @@ jobs:
           grep -Fq 'dm = list_first_entry(&domain->dm_list, struct exynos_cpufreq_dm, list);' drivers/cpufreq/exynos-acme.c
           grep -Fq 'if (&dm->list == &domain->dm_list)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'domain->dm_registered = !ret;' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'static int scaling_apply_one(' drivers/soc/samsung/exynos-dm.c
+          grep -Fq 'ret = scaling_callback(UP, relation);' drivers/soc/samsung/exynos-dm.c
+          ! grep -Fq 'BUG_ON(timeout_flag);' drivers/soc/samsung/acpm/acpm_ipc.c
+          grep -Fq 'return ret ? 0 : config.cmd[1];' drivers/soc/samsung/cal-if/acpm_dvfs.c
+          grep -Fq 'registered;' drivers/cpufreq/exynos-acme.h
+          grep -Fq 'dm->registered = true;' drivers/cpufreq/exynos-acme.c
           ! grep -Fq 'BUG_ON(true);' drivers/soc/samsung/exynos-hotplug_governor.c
           ! grep -Fq 'BUG_ON(1);' drivers/soc/samsung/exynos-hotplug_governor.c
           ! grep -Fq 'BUG_ON(1);' drivers/cpufreq/exynos-acme.c

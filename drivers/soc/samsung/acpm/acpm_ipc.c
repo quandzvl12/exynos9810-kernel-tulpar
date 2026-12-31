@@ -552,7 +552,7 @@ int acpm_ipc_send_data(unsigned int channel_id, struct ipc_config *cfg)
 	u64 timeout, now;
 	u32 retry_cnt = 0;
 
-	if (channel_id >= acpm_ipc->num_channels && !cfg)
+	if (!acpm_ipc || !cfg || channel_id >= acpm_ipc->num_channels)
 		return -EIO;
 
 	channel = &acpm_ipc->channel[channel_id];
@@ -652,7 +652,7 @@ retry:
 			acpm_debug->debug_log_level = 0;
 			acpm_ramdump();
 
-			BUG_ON(timeout_flag);
+			/* Let the caller recover from an ACPM timeout; do not panic the AP. */
 			return -ETIMEDOUT;
 		}
 

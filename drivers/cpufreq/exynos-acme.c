@@ -562,6 +562,9 @@ static int dm_scaler(enum exynos_dm_type dm_type, unsigned int target_freq,
 	struct cpumask mask;
 	int ret;
 
+	if (!domain)
+		return -ENODEV;
+
 	/* Skip scaling if all cpus of domain are hotplugged out */
 	cpumask_and(&mask, &domain->cpus, cpu_online_mask);
 	if (cpumask_weight(&mask) == 0)
@@ -1107,8 +1110,8 @@ static int init_constraint_table_dt(struct exynos_cpufreq_domain *domain,
 static int init_dm(struct exynos_cpufreq_domain *domain,
 				struct device_node *dn)
 {
-	struct device_node *root, *child;
-	struct exynos_cpufreq_dm *dm;
+	struct device_node *root = NULL, *child = NULL;
+	struct exynos_cpufreq_dm *dm, *tmp;
 	int ret;
 
 	if (list_empty(&domain->dm_list))
@@ -1156,6 +1159,7 @@ static int init_dm(struct exynos_cpufreq_domain *domain,
 		ret = register_exynos_dm_constraint_table(domain->dm_type, &dm->c);
 		if (ret)
 			goto fail;
+		dm->registered = true;
 
 next_constraint:
 		dm = list_next_entry(dm, list);
@@ -1163,7 +1167,19 @@ next_constraint:
 
 	ret = register_exynos_dm_freq_scaler(domain->dm_type, dm_scaler);
 	domain->dm_registered = !ret;
+	if (ret)
+		goto fail;
+	goto out;
+
 fail:
+	/* Unlink registered constraints before ACME frees their storage. */
+	list_for_each_entry_safe(dm, tmp, &domain->dm_list, list) {
+		if (!dm->registered)
+			continue;
+		unregister_exynos_dm_constraint_table(domain->dm_type, &dm->c);
+		dm->registered = false;
+	}
+out:
 	of_node_put(child);
 	of_node_put(root);
 	return ret;
@@ -1383,9 +1399,18 @@ static __init void __free_domain(struct exynos_cpufreq_domain *domain)
 
 static __init void free_domain(struct exynos_cpufreq_domain *domain)
 {
+	struct exynos_cpufreq_dm *dm, *tmp;
+
 	list_del(&domain->list);
 	if (domain->dm_registered)
 		unregister_exynos_dm_freq_scaler(domain->dm_type);
+
+	list_for_each_entry_safe(dm, tmp, &domain->dm_list, list) {
+		if (!dm->registered)
+			continue;
+		unregister_exynos_dm_constraint_table(domain->dm_type, &dm->c);
+		dm->registered = false;
+	}
 
 	__free_domain(domain);
 }

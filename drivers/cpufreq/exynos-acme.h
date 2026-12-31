@@ -15,6 +15,7 @@
 struct exynos_cpufreq_dm {
 	struct list_head		list;
 	struct exynos_dm_constraint	c;
+	bool				registered;
 };
 
 struct exynos_ufc {

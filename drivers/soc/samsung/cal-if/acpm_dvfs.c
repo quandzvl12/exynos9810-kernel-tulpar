@@ -67,7 +67,8 @@ unsigned long exynos_acpm_get_rate(unsigned int id)
 		pr_err("%s:[%d] latency = %llu ret = %d", __func__,
 			id, latency, ret);
 
-	return config.cmd[1];
+	/* A timed-out FREQ_GET must not publish an untrusted response word. */
+	return ret ? 0 : config.cmd[1];
 }
 
 int exynos_acpm_set_volt_margin(unsigned int id, int volt)
