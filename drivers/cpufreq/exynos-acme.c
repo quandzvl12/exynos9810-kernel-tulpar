@@ -934,7 +934,7 @@ static unsigned int exynos_cpufreq_table_ceil(
 	return selected == ~0U ? 0 : selected;
 }
 
-	static __init int init_table(struct exynos_cpufreq_domain *domain)
+static __init int init_table(struct exynos_cpufreq_domain *domain)
 {
 	unsigned int index, admitted_min = ~0U, admitted_max = 0;
 	int rate_count, voltage_count;
