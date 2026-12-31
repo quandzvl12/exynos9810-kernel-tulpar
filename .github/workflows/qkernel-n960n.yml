@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - qkernel-n960n-2.0-port
+      - fix/n960n-asv-opp-validation
     paths:
       - '.github/workflows/qkernel-n960n.yml'
       - 'ds-build.sh'
@@ -23,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: qkernel-n960n-tulpar-v2
+  group: qkernel-n960n-tulpar-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
