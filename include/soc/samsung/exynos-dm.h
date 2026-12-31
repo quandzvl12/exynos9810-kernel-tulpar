@@ -100,6 +100,7 @@ enum exynos_dm_acpm_policy_state {
 
 struct exynos_dm_data {
 	bool				available;		/* use for DVFS domain available */
+	bool				uncertain;		/* last hardware transition was ambiguous */
 #ifdef CONFIG_EXYNOS_ACPM
 	bool				policy_use;
 #endif
@@ -117,7 +118,9 @@ struct exynos_dm_data {
 	u32				policy_min_freq;
 	u32				policy_max_freq;
 
-	int (*freq_scaler)		(enum exynos_dm_type dm_type, u32 target_freq, unsigned int relation);
+	int (*freq_scaler)(enum exynos_dm_type dm_type, u32 target_freq,
+			   u32 *actual_freq, unsigned int relation);
+	int (*freq_reader)(enum exynos_dm_type dm_type, u32 *actual_freq);
 
 	struct list_head		min_clist;
 	struct list_head		max_clist;
@@ -147,7 +150,10 @@ int register_exynos_dm_constraint_table(enum exynos_dm_type dm_type,
 int unregister_exynos_dm_constraint_table(enum exynos_dm_type dm_type,
 				struct exynos_dm_constraint *constraint);
 int register_exynos_dm_freq_scaler(enum exynos_dm_type dm_type,
-			int (*scaler_func)(enum exynos_dm_type dm_type, u32 target_freq, unsigned int relation));
+			int (*scaler_func)(enum exynos_dm_type dm_type, u32 target_freq,
+				   u32 *actual_freq, unsigned int relation));
+int register_exynos_dm_freq_reader(enum exynos_dm_type dm_type,
+			int (*reader_func)(enum exynos_dm_type dm_type, u32 *actual_freq));
 int unregister_exynos_dm_freq_scaler(enum exynos_dm_type dm_type);
 int policy_update_call_to_DM(enum exynos_dm_type dm_type, u32 min_freq, u32 max_freq);
 int DM_CALL(enum exynos_dm_type dm_type, unsigned long *target_freq);
@@ -173,7 +179,14 @@ int unregister_exynos_dm_constraint_table(enum exynos_dm_type dm_type,
 }
 static inline
 int register_exynos_dm_freq_scaler(enum exynos_dm_type dm_type,
-			int (*scaler_func)(enum exynos_dm_type dm_type, u32 target_freq, unsigned int relation))
+			int (*scaler_func)(enum exynos_dm_type dm_type, u32 target_freq,
+				   u32 *actual_freq, unsigned int relation))
+{
+	return 0;
+}
+static inline
+int register_exynos_dm_freq_reader(enum exynos_dm_type dm_type,
+			int (*reader_func)(enum exynos_dm_type dm_type, u32 *actual_freq))
 {
 	return 0;
 }

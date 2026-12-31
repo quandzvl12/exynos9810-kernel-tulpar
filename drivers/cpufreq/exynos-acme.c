@@ -255,30 +255,30 @@ static unsigned int exynos_cpufreq_hpgov_limit_target(
 
 static int scale(struct exynos_cpufreq_domain *domain,
 				struct cpufreq_policy *policy,
-				unsigned int target_freq)
+				unsigned int *target_freq)
 {
 	int ret;
 	struct cpufreq_freqs freqs;
 
-	target_freq = exynos_cpufreq_hpgov_limit_target(domain, policy,
-						       target_freq);
-	if (!target_freq)
+	*target_freq = exynos_cpufreq_hpgov_limit_target(domain, policy,
+						 *target_freq);
+	if (!*target_freq)
 		return -ERANGE;
 
 	freqs.cpu = policy->cpu;
 	freqs.old = domain->old;
-	freqs.new = target_freq;
+	freqs.new = *target_freq;
 	freqs.flags = 0;
 
 	cpufreq_freq_transition_begin(policy, &freqs);
-	exynos_ss_freq(domain->id, domain->old, target_freq, ESS_FLAG_IN);
+	exynos_ss_freq(domain->id, domain->old, *target_freq, ESS_FLAG_IN);
 
 	ret = pre_scale();
 	if (ret)
 		goto fail_scale;
 
 	/* This final guard also covers direct DM / QoS target paths. */
-	ret = set_freq(domain, target_freq);
+	ret = set_freq(domain, *target_freq);
 	if (ret)
 		goto fail_scale;
 
@@ -287,8 +287,7 @@ static int scale(struct exynos_cpufreq_domain *domain,
 		goto fail_scale;
 
 fail_scale:
-	/* In scaling failure case, logs -1 to exynos snapshot */
-	exynos_ss_freq(domain->id, domain->old, target_freq,
+	exynos_ss_freq(domain->id, domain->old, *target_freq,
 					ret < 0 ? ret : ESS_FLAG_OUT);
 	cpufreq_freq_transition_end(policy, &freqs, ret);
 
@@ -401,7 +400,7 @@ static int __exynos_cpufreq_target(struct cpufreq_policy *policy,
 	if (domain->old == target_freq)
 		goto out;
 
-	ret = scale(domain, policy, target_freq);
+	ret = scale(domain, policy, &target_freq);
 	if (ret)
 		goto out;
 
@@ -555,6 +554,7 @@ static struct cpufreq_driver exynos_driver = {
  *                      SUPPORT for DVFS MANAGER                     *
  *********************************************************************/
 static int dm_scaler(enum exynos_dm_type dm_type, unsigned int target_freq,
+						unsigned int *actual_freq,
 						unsigned int relation)
 {
 	struct exynos_cpufreq_domain *domain = find_domain_dm_type(dm_type);
@@ -562,22 +562,22 @@ static int dm_scaler(enum exynos_dm_type dm_type, unsigned int target_freq,
 	struct cpumask mask;
 	int ret;
 
-	if (!domain)
+	if (!domain || !actual_freq)
 		return -ENODEV;
+	*actual_freq = 0;
 
-	/* Skip scaling if all cpus of domain are hotplugged out */
+	if (!READ_ONCE(domain->enabled))
+		return -EAGAIN;
+
 	cpumask_and(&mask, &domain->cpus, cpu_online_mask);
-	if (cpumask_weight(&mask) == 0)
-		return 0;
+	if (cpumask_empty(&mask))
+		return -EAGAIN;
 
 	if (relation == EXYNOS_DM_RELATION_L)
 		relation = CPUFREQ_RELATION_L;
 	else
 		relation = CPUFREQ_RELATION_H;
 
-	cpumask_and(&mask, &domain->cpus, cpu_online_mask);
-	if (cpumask_empty(&mask))
-		return -ENODEV;
 	policy = cpufreq_cpu_get(cpumask_first(&mask));
 	if (!policy) {
 		pr_err("%s: failed get cpufreq policy\n", __func__);
@@ -585,8 +585,45 @@ static int dm_scaler(enum exynos_dm_type dm_type, unsigned int target_freq,
 	}
 
 	ret = __exynos_cpufreq_target(policy, target_freq, relation);
+	if (!ret)
+		*actual_freq = READ_ONCE(domain->old);
 
 	cpufreq_cpu_put(policy);
+
+	return ret;
+}
+
+static int dm_reader(enum exynos_dm_type dm_type, unsigned int *actual_freq)
+{
+	struct exynos_cpufreq_domain *domain = find_domain_dm_type(dm_type);
+	struct cpumask mask;
+	unsigned int observed;
+	unsigned int i;
+	int ret = -EAGAIN;
+
+	if (!domain || !actual_freq)
+		return -ENODEV;
+	*actual_freq = 0;
+
+	cpumask_and(&mask, &domain->cpus, cpu_online_mask);
+	if (cpumask_empty(&mask))
+		return -EAGAIN;
+
+	mutex_lock(&domain->lock);
+	observed = cal_dfs_get_rate(domain->cal_id);
+	if (observed) {
+		for (i = 0; i < domain->table_size; i++) {
+			if (domain->freq_table[i].frequency != observed)
+				continue;
+			domain->old = observed;
+			*actual_freq = observed;
+			ret = 0;
+			break;
+		}
+		if (ret)
+			ret = -ERANGE;
+	}
+	mutex_unlock(&domain->lock);
 
 	return ret;
 }
@@ -1166,9 +1203,14 @@ next_constraint:
 	}
 
 	ret = register_exynos_dm_freq_scaler(domain->dm_type, dm_scaler);
-	domain->dm_registered = !ret;
 	if (ret)
 		goto fail;
+	ret = register_exynos_dm_freq_reader(domain->dm_type, dm_reader);
+	if (ret) {
+		unregister_exynos_dm_freq_scaler(domain->dm_type);
+		goto fail;
+	}
+	domain->dm_registered = true;
 	goto out;
 
 fail:

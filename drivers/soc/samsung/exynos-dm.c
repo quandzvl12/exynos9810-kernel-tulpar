@@ -415,6 +415,8 @@ int exynos_dm_data_init(enum exynos_dm_type dm_type,
 	exynos_dm->dm_data[dm_type].policy_min_freq = min_freq;
 	exynos_dm->dm_data[dm_type].policy_max_freq = max_freq;
 	exynos_dm->dm_data[dm_type].cur_freq = cur_freq;
+	exynos_dm->dm_data[dm_type].uncertain = false;
+	exynos_dm->dm_data[dm_type].freq_reader = NULL;
 #ifdef CONFIG_EXYNOS_ACPM
 	exynos_dm->dm_data[dm_type].acpm_policy_state = EXYNOS_DM_ACPM_UNSENT;
 #endif
@@ -571,7 +573,8 @@ int unregister_exynos_dm_constraint_table(enum exynos_dm_type dm_type,
  * 	Initialize sequence Step.3
  */
 int register_exynos_dm_freq_scaler(enum exynos_dm_type dm_type,
-			int (*scaler_func)(enum exynos_dm_type dm_type, u32 target_freq, unsigned int relation))
+			int (*scaler_func)(enum exynos_dm_type dm_type, u32 target_freq,
+				   u32 *actual_freq, unsigned int relation))
 {
 	int ret = 0;
 
@@ -604,6 +607,32 @@ out:
 	return ret;
 }
 
+int register_exynos_dm_freq_reader(enum exynos_dm_type dm_type,
+			int (*reader_func)(enum exynos_dm_type dm_type, u32 *actual_freq))
+{
+	int ret = 0;
+
+	ret = exynos_dm_index_validate(dm_type);
+	if (ret)
+		return ret;
+	if (!reader_func)
+		return -EINVAL;
+
+	mutex_lock(&exynos_dm->lock);
+	if (!exynos_dm->dm_data[dm_type].available)
+		ret = -ENODEV;
+	else if (!exynos_dm->dm_data[dm_type].freq_scaler)
+		ret = -EINVAL;
+	else if (exynos_dm->dm_data[dm_type].freq_reader &&
+		 exynos_dm->dm_data[dm_type].freq_reader != reader_func)
+		ret = -EBUSY;
+	else
+		exynos_dm->dm_data[dm_type].freq_reader = reader_func;
+	mutex_unlock(&exynos_dm->lock);
+
+	return ret;
+}
+
 int unregister_exynos_dm_freq_scaler(enum exynos_dm_type dm_type)
 {
 	int ret = 0;
@@ -623,6 +652,8 @@ int unregister_exynos_dm_freq_scaler(enum exynos_dm_type dm_type)
 
 	if (exynos_dm->dm_data[dm_type].freq_scaler)
 		exynos_dm->dm_data[dm_type].freq_scaler = NULL;
+	exynos_dm->dm_data[dm_type].freq_reader = NULL;
+	exynos_dm->dm_data[dm_type].uncertain = false;
 
 out:
 	mutex_unlock(&exynos_dm->lock);
@@ -742,12 +773,22 @@ static int constraint_checker_min(struct list_head *head, u32 freq)
 
 	if (!list_empty(head)) {
 		list_for_each_entry(constraint, head, node) {
+			if (!constraint->table_length || !constraint->freq_table)
+				return -EINVAL;
+
+			/* Recompute this vote; never retain a stale min-lock value. */
+			constraint->min_freq = 0;
 			for (i = constraint->table_length - 1; i >= 0; i--) {
 				if (freq <= constraint->freq_table[i].master_freq) {
 					constraint->min_freq = constraint->freq_table[i].constraint_freq;
 					break;
 				}
 			}
+
+			/* Above the largest master row, use its highest minimum lock. */
+			if (i < 0)
+				constraint->min_freq = constraint->freq_table[0].constraint_freq;
+
 			dm_data_updater(constraint->constraint_dm_type);
 			dm = &exynos_dm->dm_data[constraint->constraint_dm_type];
 			constraint_checker_min(get_min_constraint_list(dm), dm->min_freq);
@@ -765,12 +806,23 @@ static int constraint_checker_max(struct list_head *head, u32 freq)
 
 	if (!list_empty(head)) {
 		list_for_each_entry(constraint, head, node) {
+			if (!constraint->table_length || !constraint->freq_table)
+				return -EINVAL;
+
+			/* Recompute this vote; never retain a stale max-lock value. */
+			constraint->max_freq = UINT_MAX;
 			for (i = 0; i < constraint->table_length; i++) {
 				if (freq >= constraint->freq_table[i].master_freq) {
 					constraint->max_freq = constraint->freq_table[i].constraint_freq;
 					break;
 				}
 			}
+
+			/* Below the smallest master row, use its lowest max-lock. */
+			if (i == constraint->table_length)
+				constraint->max_freq =
+					constraint->freq_table[constraint->table_length - 1].constraint_freq;
+
 			dm_data_updater(constraint->constraint_dm_type);
 			dm = &exynos_dm->dm_data[constraint->constraint_dm_type];
 			constraint_checker_max(get_max_constraint_list(dm), dm->max_freq);
@@ -788,7 +840,7 @@ static int __DM_CALL(enum exynos_dm_type dm_type, unsigned long *target_freq)
 	struct exynos_dm_data *dm;
 	int i, ret;
 	unsigned int relation = EXYNOS_DM_RELATION_L;
-	u32 old_min_freq;
+	u32 old_min_freq, observed_freq;
 	struct timeval pre, before, after;
 	s32 time = 0, pre_time = 0;
 
@@ -797,6 +849,20 @@ static int __DM_CALL(enum exynos_dm_type dm_type, unsigned long *target_freq)
 	do_gettimeofday(&before);
 
 	dm = &exynos_dm->dm_data[dm_type];
+	if (dm->uncertain) {
+		if (!dm->freq_reader) {
+			ret = -EAGAIN;
+			goto out;
+		}
+		ret = dm->freq_reader(dm_type, &observed_freq);
+		if (ret || !observed_freq) {
+			if (!ret)
+				ret = -ERANGE;
+			goto out;
+		}
+		dm->cur_freq = observed_freq;
+		dm->uncertain = false;
+	}
 	old_min_freq = dm->min_freq;
 	dm->gov_min_freq = (u32)(*target_freq);
 	if (dm->gov_min_freq > dm->policy_max_freq)
@@ -1015,20 +1081,41 @@ static int max_constraint_data_updater(enum exynos_dm_type dm_type, int cnt)
 
 static int scaling_apply_one(struct exynos_dm_data *dm, unsigned int relation)
 {
+	u32 actual_freq = 0;
 	int ret;
 
 	if (!dm->constraint_checked)
 		return 0;
 
+	if (dm->uncertain) {
+		if (!dm->freq_reader)
+			return -EAGAIN;
+		ret = dm->freq_reader(dm->dm_type, &actual_freq);
+		if (ret || !actual_freq)
+			return ret ? ret : -ERANGE;
+		dm->cur_freq = actual_freq;
+		dm->uncertain = false;
+	}
+
 	if (dm->freq_scaler) {
-		ret = dm->freq_scaler(dm->dm_type, dm->target_freq, relation);
+		ret = dm->freq_scaler(dm->dm_type, dm->target_freq,
+				      &actual_freq, relation);
+		if (ret == -EAGAIN) {
+			/* This dependent CPU domain is offline or frozen. */
+			dm->constraint_checked = 0;
+			return 0;
+		}
 		if (ret) {
+			dm->uncertain = true;
 			pr_err("DM %s scaler failed for %u kHz: %d\n",
 				dm->dm_type_name, dm->target_freq, ret);
 			return ret;
 		}
-
-		dm->cur_freq = dm->target_freq;
+		if (!actual_freq) {
+			dm->uncertain = true;
+			return -ERANGE;
+		}
+		dm->cur_freq = actual_freq;
 	}
 
 	dm->constraint_checked = 0;

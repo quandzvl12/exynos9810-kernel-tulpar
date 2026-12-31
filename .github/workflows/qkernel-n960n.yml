@@ -92,7 +92,14 @@ jobs:
           grep -Fq 'exynos_cpufreq_hpgov_limit_target(domain, policy' drivers/cpufreq/exynos-acme.c
           grep -Fq 'dm = list_first_entry(&domain->dm_list, struct exynos_cpufreq_dm, list);' drivers/cpufreq/exynos-acme.c
           grep -Fq 'if (&dm->list == &domain->dm_list)' drivers/cpufreq/exynos-acme.c
-          grep -Fq 'domain->dm_registered = !ret;' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'domain->dm_registered = true;' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'register_exynos_dm_freq_reader(domain->dm_type, dm_reader);' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'dm->uncertain = true;' drivers/soc/samsung/exynos-dm.c
+          grep -Fq 'dm->freq_reader(dm->dm_type, &actual_freq);' drivers/soc/samsung/exynos-dm.c
+          grep -Fq 'static int dm_reader(' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'unsigned int *target_freq)' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'constraint->min_freq = 0;' drivers/soc/samsung/exynos-dm.c
+          grep -Fq 'constraint->max_freq = UINT_MAX;' drivers/soc/samsung/exynos-dm.c
           grep -Fq 'static int scaling_apply_one(' drivers/soc/samsung/exynos-dm.c
           grep -Fq 'ret = scaling_callback(UP, relation);' drivers/soc/samsung/exynos-dm.c
           ! grep -Fq 'BUG_ON(timeout_flag);' drivers/soc/samsung/acpm/acpm_ipc.c
