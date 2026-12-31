@@ -845,63 +845,74 @@ static __init int init_table(struct exynos_cpufreq_domain *domain)
 {
 	unsigned int index, admitted_min = ~0U, admitted_max = 0;
 	unsigned long *table;
-	unsigned int *volt_table;
 	struct exynos_cpufreq_dm *dm;
 	struct exynos_ufc *ufc;
 	struct cpumask mask;
 	struct device *dev;
-	int ret = 0;
+	int rate_count, ret = 0;
 
 	/*
-	 * Initialize frequency and voltage table of domain.
-	 * Allocate temporary table to get DVFS table from CAL.
-	 * Deliver this table to CAL API, then CAL fills the information.
+	 * CAL supplies the authoritative rate list. Verify its size before
+	 * using it, then obtain voltage for each rate by exact FVMAP lookup.
+	 * Never assume the CAL LUT and FVMAP rows have matching indices.
 	 */
 	table = kzalloc(sizeof(unsigned long) * domain->table_size, GFP_KERNEL);
 	if (!table)
 		return -ENOMEM;
 
-	volt_table = kzalloc(sizeof(unsigned int) * domain->table_size, GFP_KERNEL);
-	if (!volt_table) {
-		ret = -ENOMEM;
+	rate_count = cal_dfs_get_rate_table(domain->cal_id, table);
+	if (rate_count <= 0 || rate_count != domain->table_size) {
+		pr_err("domain%d: CAL rate table mismatch (returned=%d expected=%u)\n",
+			domain->id, rate_count, domain->table_size);
+		ret = -ENODATA;
 		goto free_table;
 	}
 
-	cal_dfs_get_rate_table(domain->cal_id, table);
-	cal_dfs_get_asv_table(domain->cal_id, volt_table);
-
-	/*
-	 * Keep OPP ownership stable for this domain. The M3 cluster must not
-	 * advertise an OPP when registration with its CPU device failed.
-	 */
 	cpumask_and(&mask, &domain->cpus, cpu_online_mask);
 	dev = cpumask_empty(&mask) ? NULL : get_cpu_device(cpumask_first(&mask));
 
 	for (index = 0; index < domain->table_size; index++) {
-		int opp_ret = 0;
+		unsigned int voltage = 0;
+		int voltage_ret, opp_ret = 0;
 
 		domain->freq_table[index].driver_data = index;
+		domain->freq_table[index].frequency = CPUFREQ_ENTRY_INVALID;
 
-		if (table[index] > domain->max_freq ||
-		    table[index] < domain->min_freq) {
-			domain->freq_table[index].frequency = CPUFREQ_ENTRY_INVALID;
-		} else {
-			domain->freq_table[index].frequency = table[index];
-			if (dev)
-				opp_ret = dev_pm_opp_add(dev, table[index] * 1000,
-							 volt_table[index]);
-			else
-				opp_ret = -ENODEV;
+		if (!table[index] || table[index] > domain->max_freq ||
+		    table[index] < domain->min_freq)
+			goto update_constraints;
 
-			/* Match Cadenza: reject M3 entries without a registered OPP. */
-			if (domain->id == 1 && opp_ret) {
-				pr_warn("domain%d: rejected M3 OPP %lu kHz: %d\n",
-					domain->id, table[index], opp_ret);
-				domain->freq_table[index].frequency =
-					CPUFREQ_ENTRY_INVALID;
-			}
+		voltage_ret = cal_dfs_get_opp_voltage(domain->cal_id,
+						      table[index], &voltage);
+		if (voltage_ret || !voltage) {
+			pr_warn("domain%d: reject OPP %lu kHz: exact FVMAP voltage unavailable (%d)\n",
+				domain->id, table[index], voltage_ret);
+			goto update_constraints;
 		}
 
+		if (dev)
+			opp_ret = dev_pm_opp_add(dev, table[index] * 1000UL,
+						 voltage);
+		else
+			opp_ret = -ENODEV;
+
+		domain->freq_table[index].frequency = table[index];
+
+		/*
+		 * Keep the existing M3 rule: do not expose a Big OPP if PM OPP
+		 * registration failed. Little retains its CAL-backed row as before,
+		 * but its exact non-zero firmware voltage must still be present.
+		 */
+		if (domain->id == 1 && opp_ret) {
+			pr_warn("domain%d: reject OPP %lu kHz: PM OPP registration failed (%d)\n",
+				domain->id, table[index], opp_ret);
+			domain->freq_table[index].frequency = CPUFREQ_ENTRY_INVALID;
+		} else if (opp_ret) {
+			pr_warn("domain%d: PM OPP registration for Little %lu kHz returned %d\n",
+				domain->id, table[index], opp_ret);
+		}
+
+update_constraints:
 		if (domain->freq_table[index].frequency != CPUFREQ_ENTRY_INVALID) {
 			admitted_min = min(admitted_min,
 					   domain->freq_table[index].frequency);
@@ -909,15 +920,14 @@ static __init int init_table(struct exynos_cpufreq_domain *domain)
 					   domain->freq_table[index].frequency);
 		}
 
-		/* Initialize table of DVFS manager constraint */
 		list_for_each_entry(dm, &domain->dm_list, list)
 			dm->c.freq_table[index].master_freq = table[index];
 
-		/* Initialize table of UFC */
 		list_for_each_entry(ufc, &domain->ufc_list, list)
 			ufc->info.freq_table[index].master_freq =
 					domain->freq_table[index].frequency;
 	}
+
 	domain->freq_table[index].driver_data = index;
 	domain->freq_table[index].frequency = CPUFREQ_TABLE_END;
 
@@ -925,21 +935,16 @@ static __init int init_table(struct exynos_cpufreq_domain *domain)
 		pr_err("domain%d: no valid CPU frequency OPPs admitted\n",
 			domain->id);
 		ret = -ENODATA;
-		goto free_volt_table;
+		goto free_table;
 	}
 
-	/* Publish only the real limits represented by the admitted table. */
 	domain->min_freq = admitted_min;
 	domain->max_freq = admitted_max;
-	pr_info("domain%d: admitted CPU OPP range %u-%u kHz\n",
+	pr_info("domain%d: admitted exact CAL/FVMAP OPP range %u-%u kHz\n",
 		domain->id, domain->min_freq, domain->max_freq);
-
-free_volt_table:
-	kfree(volt_table);
 
 free_table:
 	kfree(table);
-
 	return ret;
 }
 

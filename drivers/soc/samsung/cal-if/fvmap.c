@@ -224,6 +224,86 @@ int fvmap_set_raw_voltage_table(unsigned int id, int uV)
 	return 0;
 }
 
+static bool fvmap_rate_span_valid(unsigned int offset, unsigned int count)
+{
+	return offset && IS_ALIGNED(offset, sizeof(unsigned int)) &&
+		offset < FVMAP_SIZE &&
+		count <= (FVMAP_SIZE - offset) / sizeof(struct rate_volt);
+}
+
+static const struct rate_volt *fvmap_get_opps(unsigned int id,
+					     unsigned int *count)
+{
+	const struct fvmap_header *header = (const struct fvmap_header *)fvmap_base;
+	unsigned int idx = GET_IDX(id);
+	unsigned int offset;
+
+	if (!count)
+		return NULL;
+	*count = 0;
+
+	if (!header || !IS_ACPM_VCLK(id) ||
+	    idx >= cmucal_get_list_size(ACPM_VCLK_TYPE) ||
+	    idx >= FVMAP_SIZE / sizeof(*header))
+		return NULL;
+
+	offset = header[idx].o_ratevolt;
+	if (!fvmap_rate_span_valid(offset, header[idx].num_of_lv) ||
+	    !header[idx].num_of_lv)
+		return NULL;
+
+	*count = header[idx].num_of_lv;
+	return (const struct rate_volt *)((const char *)fvmap_base + offset);
+}
+
+int fvmap_get_voltage_table_sized(unsigned int id, unsigned int *table,
+				  unsigned int size)
+{
+	const struct rate_volt *rows;
+	unsigned int count, i;
+
+	rows = fvmap_get_opps(id, &count);
+	if (!table || !rows)
+		return -ENODATA;
+	if (count > size)
+		return -EOVERFLOW;
+
+	for (i = 0; i < count; i++)
+		table[i] = READ_ONCE(rows[i].volt);
+
+	return count;
+}
+
+int fvmap_get_opp_voltage(unsigned int id, unsigned int rate,
+			  unsigned int *microvolt)
+{
+	const struct rate_volt *rows;
+	unsigned int count, i, matches = 0, voltage = 0;
+
+	if (!rate || !microvolt)
+		return -EINVAL;
+
+	rows = fvmap_get_opps(id, &count);
+	if (!rows)
+		return -ENODATA;
+
+	for (i = 0; i < count; i++) {
+		if (READ_ONCE(rows[i].rate) != rate)
+			continue;
+
+		matches++;
+		voltage = READ_ONCE(rows[i].volt);
+		if (matches > 1 || !voltage)
+			return -EINVAL;
+	}
+
+	if (matches != 1)
+		return -ENODATA;
+
+	*microvolt = voltage;
+	return 0;
+}
+
 int fvmap_get_voltage_table(unsigned int id, unsigned int *table)
 {
 	struct fvmap_header *fvmap_header = fvmap_base;
