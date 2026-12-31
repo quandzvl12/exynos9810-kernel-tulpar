@@ -471,7 +471,6 @@ static int vclk_get_dfs_info(struct vclk *vclk)
 	void *dvfs_block;
 	struct ect_dvfs_domain *dvfs_domain;
 	void *gen_block;
-	struct ect_gen_param_table *minmax = NULL;
 	struct ect_gen_param_table *offset = NULL;
 	unsigned int *minmax_table = NULL;
 	unsigned int *offset_table = NULL;
