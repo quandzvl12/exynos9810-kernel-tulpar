@@ -1,6 +1,8 @@
 #ifndef __FVMAP_H__
 #define __FVMAP_H__
 
+#include <linux/errno.h>
+
 /* FV(Frequency Voltage MAP) */
 struct fvmap_header {
 	unsigned char dvfs_type;
@@ -46,6 +48,10 @@ struct dvfs_table {
 #ifdef CONFIG_ACPM_DVFS
 extern int fvmap_init(void __iomem *sram_base);
 extern int fvmap_get_voltage_table(unsigned int id, unsigned int *table);
+extern int fvmap_get_voltage_table_sized(unsigned int id, unsigned int *table,
+					 unsigned int size);
+extern int fvmap_get_opp_voltage(unsigned int id, unsigned int rate,
+				 unsigned int *microvolt);
 #else
 static inline int fvmap_init(void __iomem *sram_base)
 {
@@ -55,6 +61,18 @@ static inline int fvmap_init(void __iomem *sram_base)
 static inline int fvmap_get_voltage_table(unsigned int id, unsigned int *table)
 {
 	return 0;
+}
+
+static inline int fvmap_get_voltage_table_sized(unsigned int id, unsigned int *table,
+						 unsigned int size)
+{
+	return 0;
+}
+
+static inline int fvmap_get_opp_voltage(unsigned int id, unsigned int rate,
+				       unsigned int *microvolt)
+{
+	return -ENODATA;
 }
 #endif
 #endif

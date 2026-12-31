@@ -300,6 +300,18 @@ int cal_dfs_get_asv_table(unsigned int id, unsigned int *table)
 	return fvmap_get_voltage_table(id, table);
 }
 
+int cal_dfs_get_asv_table_sized(unsigned int id, unsigned int *table,
+				unsigned int size)
+{
+	return fvmap_get_voltage_table_sized(id, table, size);
+}
+
+int cal_dfs_get_opp_voltage(unsigned int id, unsigned int rate,
+			    unsigned int *microvolt)
+{
+	return fvmap_get_opp_voltage(id, rate, microvolt);
+}
+
 void cal_dfs_set_volt_margin(unsigned int id, int volt)
 {
 	if (IS_ACPM_VCLK(id))
@@ -318,7 +330,7 @@ int cal_dfs_get_rate_asv_table(unsigned int id,
 	if (num_of_entry == 0)
 		return 0;
 
-	if (num_of_entry != cal_dfs_get_asv_table(id, volt))
+	if (num_of_entry != cal_dfs_get_asv_table_sized(id, volt, ARRAY_SIZE(volt)))
 		return 0;
 
 	for (idx = 0; idx < num_of_entry; idx++) {
