@@ -71,6 +71,9 @@ jobs:
           grep -Fq 'static bool fvmap_rate_span_valid' drivers/soc/samsung/cal-if/fvmap.c
           grep -Fq 'int fvmap_get_opp_voltage' drivers/soc/samsung/cal-if/fvmap.c
           grep -Fq 'cal_dfs_get_asv_table_sized' drivers/soc/samsung/cal-if/cal-if.c
+grep -Fq 'row[MINMAX_ASV_TABLE] != asv_table_ver' drivers/soc/samsung/cal-if/vclk.c
+          grep -Fq 'offset->num_of_col >= 2 + vclk->num_list' drivers/soc/samsung/cal-if/vclk.c
+          grep -Fq 'fallback = candidate;' drivers/soc/samsung/cal-if/vclk.c
           python3 - <<'PY'
           from pathlib import Path
           acme = Path("drivers/cpufreq/exynos-acme.c").read_text()
