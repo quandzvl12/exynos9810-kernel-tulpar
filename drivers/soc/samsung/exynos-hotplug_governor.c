@@ -183,6 +183,8 @@ static unsigned long get_hpgov_maxfreq(void)
 		max_freq = exynos_hpgov.maxfreq_table[SINGLE];
 	else if (cpumask_weight(&exynos_hpgov.big_cpu_mask) == DUAL)
 		max_freq = exynos_hpgov.maxfreq_table[DUAL];
+	else if (cpumask_weight(&exynos_hpgov.big_cpu_mask) == TRIPLE)
+		max_freq = exynos_hpgov.maxfreq_table[TRIPLE];
 	else
 		max_freq = exynos_hpgov.maxfreq_table[QUAD];
 
