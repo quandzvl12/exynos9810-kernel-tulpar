@@ -644,7 +644,8 @@ static int constraint_checker_min(struct list_head *head, u32 freq);
 static int constraint_checker_max(struct list_head *head, u32 freq);
 static int constraint_data_updater(enum exynos_dm_type dm_type, int cnt);
 static int max_constraint_data_updater(enum exynos_dm_type dm_type, int cnt);
-static int scaling_callback(enum dvfs_direction dir, unsigned int relation);
+static int scaling_callback(enum dvfs_direction dir, unsigned int relation,
+				 enum exynos_dm_type request_type);
 
 static bool max_flag = false;
 
@@ -833,13 +834,13 @@ static int __DM_CALL(enum exynos_dm_type dm_type, unsigned long *target_freq)
 	max_constraint_data_updater(dm_type, 1);
 
 	if (dm->target_freq > dm->cur_freq)
-		ret = scaling_callback(UP, relation);
+		ret = scaling_callback(UP, relation, dm_type);
 	else if (dm->target_freq < dm->cur_freq)
-		ret = scaling_callback(DOWN, relation);
+		ret = scaling_callback(DOWN, relation, dm_type);
 	else if (dm->min_freq > old_min_freq)
-		ret = scaling_callback(UP, relation);
+		ret = scaling_callback(UP, relation, dm_type);
 	else if (dm->min_freq < old_min_freq)
-		ret = scaling_callback(DOWN, relation);
+		ret = scaling_callback(DOWN, relation, dm_type);
 
 	if (ret)
 		pr_err_ratelimited("DM %s transition to %u kHz failed: %d\n",
@@ -1020,7 +1021,8 @@ static int max_constraint_data_updater(enum exynos_dm_type dm_type, int cnt)
  * Scaling Callback
  * Call callback function in each DVFS drivers to scaling frequency
  */
-static int dm_scale_one(struct exynos_dm_data *dm, unsigned int relation)
+static int dm_scale_one(struct exynos_dm_data *dm, unsigned int relation,
+			  enum exynos_dm_type request_type)
 {
 	int ret;
 
@@ -1028,6 +1030,14 @@ static int dm_scale_one(struct exynos_dm_data *dm, unsigned int relation)
 		return 0;
 
 	ret = dm->freq_scaler(dm->dm_type, dm->target_freq, relation);
+	if (ret == -EAGAIN && dm->dm_type != request_type) {
+		/*
+		 * A dependent CPU cluster may be offline or suspended. Leave its
+		 * last committed rate intact and continue applying the active
+		 * request domain; never claim that the skipped target was applied.
+		 */
+		return 0;
+	}
 	if (ret) {
 		pr_err_ratelimited("DM scaler %s failed at %u kHz: %d\n",
 				dm->dm_type_name, dm->target_freq, ret);
@@ -1039,7 +1049,8 @@ static int dm_scale_one(struct exynos_dm_data *dm, unsigned int relation)
 	return 0;
 }
 
-static int scaling_callback(enum dvfs_direction dir, unsigned int relation)
+static int scaling_callback(enum dvfs_direction dir, unsigned int relation,
+			 enum exynos_dm_type request_type)
 {
 	struct exynos_dm_data *dm;
 	int i;
@@ -1054,7 +1065,7 @@ static int scaling_callback(enum dvfs_direction dir, unsigned int relation)
 
 				dm = &exynos_dm->dm_data[min_order[i]];
 				if (dm->constraint_checked) {
-					ret = dm_scale_one(dm, relation);
+					ret = dm_scale_one(dm, relation, request_type);
 					if (ret)
 						goto out;
 					dm->constraint_checked = 0;
@@ -1067,7 +1078,7 @@ static int scaling_callback(enum dvfs_direction dir, unsigned int relation)
 
 				dm = &exynos_dm->dm_data[max_order[i]];
 				if (dm->constraint_checked) {
-					ret = dm_scale_one(dm, relation);
+					ret = dm_scale_one(dm, relation, request_type);
 					if (ret)
 						goto out;
 					dm->constraint_checked = 0;
@@ -1083,7 +1094,7 @@ static int scaling_callback(enum dvfs_direction dir, unsigned int relation)
 
 				dm = &exynos_dm->dm_data[min_order[i]];
 				if (dm->constraint_checked) {
-					ret = dm_scale_one(dm, relation);
+					ret = dm_scale_one(dm, relation, request_type);
 					if (ret)
 						goto out;
 					dm->constraint_checked = 0;
@@ -1096,7 +1107,7 @@ static int scaling_callback(enum dvfs_direction dir, unsigned int relation)
 
 				dm = &exynos_dm->dm_data[max_order[i]];
 				if (dm->constraint_checked) {
-					ret = dm_scale_one(dm, relation);
+					ret = dm_scale_one(dm, relation, request_type);
 					if (ret)
 						goto out;
 					dm->constraint_checked = 0;
@@ -1114,7 +1125,7 @@ static int scaling_callback(enum dvfs_direction dir, unsigned int relation)
 
 		dm = &exynos_dm->dm_data[min_order[i]];
 		if (dm->constraint_checked) {
-			ret = dm_scale_one(dm, relation);
+			ret = dm_scale_one(dm, relation, request_type);
 			if (ret)
 				goto out;
 			dm->constraint_checked = 0;
