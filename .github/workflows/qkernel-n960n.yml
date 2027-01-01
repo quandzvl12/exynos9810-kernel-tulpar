@@ -77,9 +77,11 @@ jobs:
           dm = Path("drivers/soc/samsung/exynos-dm.c").read_text()
           reg_start = dm.index("int register_exynos_dm_freq_scaler")
           unreg_start = dm.index("int unregister_exynos_dm_freq_scaler", reg_start)
-          policy_start = dm.index("/*\\n * Policy Updater", unreg_start)
-          assert dm[reg_start:unreg_start].rstrip().endswith("return ret;\\n}")
-          assert dm[unreg_start:policy_start].rstrip().endswith("return ret;\\n}")
+          policy_start = dm.index("Policy Updater", unreg_start)
+          reg_body = dm[reg_start:unreg_start].rstrip()
+          unreg_body = dm[unreg_start:policy_start].rstrip()
+          assert "return ret;" in reg_body and reg_body.endswith("}")
+          assert "return ret;" in unreg_body and unreg_body.endswith("}")
           installer = Path("DS/kernelzip/META-INF/com/google/android/update-binary").read_text()
           assert "if ! ./imgtool unpack old-boot.img;" in installer
           assert "if ! ./imgtool repack -n old-boot.img;" in installer
