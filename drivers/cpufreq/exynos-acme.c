@@ -1160,6 +1160,7 @@ static int init_dm(struct exynos_cpufreq_domain *domain,
 		ret = register_exynos_dm_constraint_table(domain->dm_type, &dm->c);
 		if (ret)
 			goto fail;
+		dm->registered = true;
 
 next_constraint:
 		dm = list_next_entry(dm, list);
@@ -1374,8 +1375,22 @@ static __init void __free_domain(struct exynos_cpufreq_domain *domain)
 	struct exynos_cpufreq_dm *dm;
 
 	while (!list_empty(&domain->dm_list)) {
+		int ret = 0;
+
 		dm = list_last_entry(&domain->dm_list,
 				struct exynos_cpufreq_dm, list);
+		/*
+		 * DVFS Manager stores the constraint object by pointer. Detach it
+		 * before freeing the per-domain table, including partial init
+		 * failures where the scaler was never registered.
+		 */
+		if (dm->registered) {
+			ret = unregister_exynos_dm_constraint_table(domain->dm_type,
+								   &dm->c);
+			if (ret)
+				pr_err("domain%d: failed to detach DVFS constraint: %d\\n",
+				       domain->id, ret);
+		}
 		list_del(&dm->list);
 		kfree(dm->c.freq_table);
 		kfree(dm);
