@@ -145,8 +145,8 @@ jobs:
           grep -Fq 'gpu_max_clock = <0x91ff0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'gpu_max_clock_limit = <0x91ff0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'gpu_temp_throttling = <0x91ff0 0x854d0 0x6f158 0x52850 0x3f7a0 0x3f7a0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
-          grep -Fq 'clk_info.table[j].clock < clk_info.gpu_max_clock)' drivers/gpu/arm/exynos/frontend/gpex_clock.c
-          grep -Fq 'clk_info.gpu_max_clock_limit = clk_info.gpu_max_clock;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'clk_info.gpu_max_clock = clk_info.table[first].clock;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'clk_info.gpu_max_clock_limit = max_limit;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'REG("reclaim", S_IWUSR, proc_reclaim_operations)' fs/proc/base.c
           grep -Fq 'CONFIG_PROCESS_RECLAIM=y' arch/arm64/configs/duhan_defconfig
           grep -Fq 'headers_install INSTALL_HDR_PATH="$CR_DIR/usr"' ds-build.sh
