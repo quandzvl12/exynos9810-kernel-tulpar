@@ -599,7 +599,7 @@ int register_exynos_dm_freq_scaler(enum exynos_dm_type dm_type,
 out:
 	mutex_unlock(&exynos_dm->lock);
 
-	return 0;
+	return ret;
 }
 
 int unregister_exynos_dm_freq_scaler(enum exynos_dm_type dm_type)
@@ -625,7 +625,7 @@ int unregister_exynos_dm_freq_scaler(enum exynos_dm_type dm_type)
 out:
 	mutex_unlock(&exynos_dm->lock);
 
-	return 0;
+	return ret;
 }
 
 /*

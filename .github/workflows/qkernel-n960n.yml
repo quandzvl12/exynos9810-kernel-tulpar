@@ -72,6 +72,21 @@ jobs:
           grep -Fq 'dm = list_first_entry(&domain->dm_list, struct exynos_cpufreq_dm, list);' drivers/cpufreq/exynos-acme.c
           grep -Fq 'if (&dm->list == &domain->dm_list)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'domain->dm_registered = !ret;' drivers/cpufreq/exynos-acme.c
+          python3 - <<'PY'
+          from pathlib import Path
+          dm = Path("drivers/soc/samsung/exynos-dm.c").read_text()
+          reg_start = dm.index("int register_exynos_dm_freq_scaler")
+          unreg_start = dm.index("int unregister_exynos_dm_freq_scaler", reg_start)
+          policy_start = dm.index("/*\\n * Policy Updater", unreg_start)
+          assert dm[reg_start:unreg_start].rstrip().endswith("return ret;\\n}")
+          assert dm[unreg_start:policy_start].rstrip().endswith("return ret;\\n}")
+          installer = Path("DS/kernelzip/META-INF/com/google/android/update-binary").read_text()
+          assert "if ! ./imgtool unpack old-boot.img;" in installer
+          assert "if ! ./imgtool repack -n old-boot.img;" in installer
+          assert 'if ! $bb dd if=/tmp/duhan/boot.img of="$boot" bs=4096;' in installer
+          assert '$bb head -c "$image_size" "$boot"' in installer
+          assert 'readback_sha" != "$new_boot_sha"' in installer
+          PY
           ! grep -Fq 'BUG_ON(true);' drivers/soc/samsung/exynos-hotplug_governor.c
           ! grep -Fq 'BUG_ON(1);' drivers/soc/samsung/exynos-hotplug_governor.c
           ! grep -Fq 'BUG_ON(1);' drivers/cpufreq/exynos-acme.c

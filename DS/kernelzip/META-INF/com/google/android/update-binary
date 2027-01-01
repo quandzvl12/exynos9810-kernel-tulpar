@@ -173,18 +173,124 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
 
     ui_print "- Installing Q-Kernel"
     cd /tmp/duhan && rm -rf /tmp/duhanKernel && mkdir -p /tmp/duhanKernel && cd /tmp/duhanKernel
-    cp /tmp/duhan/tools/magiskboot imgtool && chmod 777 imgtool
-    dd if=$boot of=/tmp/duhanKernel/old-boot.img bs=4096
-    ./imgtool unpack old-boot.img
-    rm -rf kernel && cp /tmp/duhan/kernel kernel
-    if [ "$is_n770" = "1" ]; then
-        rm -rf dtb && cp /tmp/duhan/dtb dtb
-    else
-        rm -rf extra && cp /tmp/duhan/extra extra
+    if ! cp /tmp/duhan/tools/magiskboot imgtool; then
+        ui_print "! Failed to stage boot image tool"
+        ui_print "! Verified original BOOT backup remains at:"
+        ui_print "  $backup_file"
+        exit 1
     fi
-    ./imgtool repack -n old-boot.img
-    cp new-boot.img /tmp/duhan/boot.img
-    dd if=/tmp/duhan/boot.img of=$boot bs=4096
+    chmod 755 imgtool
+    if ! $bb dd if="$boot" of=old-boot.img bs=4096; then
+        ui_print "! Failed to read BOOT before repacking"
+        ui_print "! Verified original BOOT backup remains at:"
+        ui_print "  $backup_file"
+        exit 1
+    fi
+    if ! ./imgtool unpack old-boot.img; then
+        ui_print "! Failed to unpack the current BOOT image"
+        ui_print "! No new BOOT image was written"
+        ui_print "! Verified original BOOT backup remains at:"
+        ui_print "  $backup_file"
+        exit 1
+    fi
+    if ! cp /tmp/duhan/kernel kernel; then
+        ui_print "! Failed to stage the Q-Kernel image"
+        ui_print "! No new BOOT image was written"
+        ui_print "! Verified original BOOT backup remains at:"
+        ui_print "  $backup_file"
+        exit 1
+    fi
+    if [ "$is_n770" = "1" ]; then
+        if ! cp /tmp/duhan/dtb dtb; then
+            ui_print "! Failed to stage the N770F DTB"
+            exit 1
+        fi
+    else
+        if ! cp /tmp/duhan/extra extra; then
+            ui_print "! Failed to stage the Note9 DTB"
+            ui_print "! No new BOOT image was written"
+            ui_print "! Verified original BOOT backup remains at:"
+            ui_print "  $backup_file"
+            exit 1
+        fi
+    fi
+    if ! ./imgtool repack -n old-boot.img; then
+        ui_print "! Failed to repack the BOOT image"
+        ui_print "! No new BOOT image was written"
+        ui_print "! Verified original BOOT backup remains at:"
+        ui_print "  $backup_file"
+        exit 1
+    fi
+    if [ ! -s new-boot.img ]; then
+        ui_print "! Repacked BOOT image is missing or empty"
+        ui_print "! No new BOOT image was written"
+        ui_print "! Verified original BOOT backup remains at:"
+        ui_print "  $backup_file"
+        exit 1
+    fi
+    if ! cp new-boot.img /tmp/duhan/boot.img; then
+        ui_print "! Failed to stage the repacked BOOT image"
+        ui_print "! No new BOOT image was written"
+        ui_print "! Verified original BOOT backup remains at:"
+        ui_print "  $backup_file"
+        exit 1
+    fi
+
+    set -- $($bb wc -c < /tmp/duhan/boot.img)
+    image_size="$1"
+    case "$image_size" in
+        ''|*[!0-9]*)
+            ui_print "! Cannot determine the repacked BOOT image size"
+            exit 1
+            ;;
+    esac
+    if [ "$image_size" -le 0 ]; then
+        ui_print "! Repacked BOOT image has an invalid size"
+        exit 1
+    fi
+    set -- $($bb sha256sum /tmp/duhan/boot.img 2>/dev/null)
+    new_boot_sha="$1"
+    if [ -z "$new_boot_sha" ]; then
+        ui_print "! Cannot checksum the repacked BOOT image"
+        exit 1
+    fi
+
+    ui_print "- Writing repacked BOOT image..."
+    if ! $bb dd if=/tmp/duhan/boot.img of="$boot" bs=4096; then
+        ui_print "! BOOT partition write failed"
+        ui_print "! Keep recovery open; the verified original backup remains at:"
+        ui_print "  $backup_file"
+        sync
+        exit 1
+    fi
+    sync
+
+    # The BOOT partition is larger than the repacked image. Verify the exact
+    # image-length prefix rather than hashing unused trailing partition bytes.
+    if ! $bb head -c "$image_size" "$boot" > /tmp/duhanKernel/boot-readback.img; then
+        ui_print "! Cannot read BOOT back for verification"
+        ui_print "! Verified original BOOT backup remains at:"
+        ui_print "  $backup_file"
+        exit 1
+    fi
+    set -- $($bb wc -c < /tmp/duhanKernel/boot-readback.img)
+    readback_size="$1"
+    if [ "$readback_size" != "$image_size" ]; then
+        ui_print "! BOOT read-back size does not match the image written"
+        ui_print "! Verified original BOOT backup remains at:"
+        ui_print "  $backup_file"
+        exit 1
+    fi
+    set -- $($bb sha256sum /tmp/duhanKernel/boot-readback.img 2>/dev/null)
+    readback_sha="$1"
+    if [ -z "$readback_sha" ] || [ "$readback_sha" != "$new_boot_sha" ]; then
+        ui_print "! BOOT read-back verification failed"
+        ui_print "! Do not reboot. Keep recovery open."
+        ui_print "! Verified original BOOT backup remains at:"
+        ui_print "  $backup_file"
+        exit 1
+    fi
+    ui_print "- BOOT write verified successfully"
     sleep 1
 
     if [ "$is_n770" = "1" ] && [ -f /tmp/duhan/N770F-dtbo ]; then
