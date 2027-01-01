@@ -63,10 +63,13 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
             exit 1
         fi
 
-        backup_dir="/sdcard/Q-Kernel-Backups"
-        if [ ! -d /sdcard ] && [ -d /data/media/0 ]; then
-            backup_dir="/data/media/0/Q-Kernel-Backups"
+        if [ ! -d /data/media/0 ]; then
+            ui_print "! Internal shared storage is unavailable"
+            ui_print "! Decrypt/mount /data before flashing Q-Kernel"
+            rm -rf /tmp/duhan
+            exit 1
         fi
+        backup_dir="/data/media/0/Q-Kernel-Backups"
         if ! $bb mkdir -p "$backup_dir" || [ ! -w "$backup_dir" ]; then
             ui_print "! Cannot create a persistent boot backup"
             rm -rf /tmp/duhan

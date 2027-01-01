@@ -202,6 +202,8 @@ jobs:
           grep -Fq 'Q-Kernel-Backups' DS/kernelzip/META-INF/com/google/android/update-binary
           grep -Fq 'sha256sum' DS/kernelzip/META-INF/com/google/android/update-binary
           grep -Fq 'BOOT backup verification failed' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq '/data/media/0/Q-Kernel-Backups' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq '/data/media/0/Q-Kernel-Backups' DS/kernelrestore/META-INF/com/google/android/update-binary
           test -s DS/kernelrestore/META-INF/com/google/android/update-binary
           grep -Fq 'Q-Kernel-Backups' DS/kernelrestore/META-INF/com/google/android/update-binary
           grep -Fq 'sha256sum' DS/kernelrestore/META-INF/com/google/android/update-binary

@@ -42,10 +42,7 @@ if ! "$bb" mount | "$bb" grep -Eq ' on /data( |/)'; then
     exit 1
 fi
 
-backup_dir="/sdcard/Q-Kernel-Backups"
-if [ ! -d /sdcard ] && [ -d /data/media/0 ]; then
-    backup_dir="/data/media/0/Q-Kernel-Backups"
-fi
+backup_dir="/data/media/0/Q-Kernel-Backups"
 if [ ! -d "$backup_dir" ]; then
     ui_print "! No persistent Q-Kernel boot backup was found"
     rm -rf "$work"
