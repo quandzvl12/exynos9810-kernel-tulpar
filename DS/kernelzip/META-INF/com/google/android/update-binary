@@ -44,8 +44,70 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
     fi
 
     bb=/tmp/duhan/tools/busybox
-    boot=$($bb find /dev/block/platform -iname boot)
+    boot=$($bb find /dev/block/platform -iname boot | $bb head -n 1)
     is_n770=0
+
+    # N960N safety: save and verify the currently installed BOOT partition
+    # to persistent internal storage before any write to the boot partition.
+    if echo "$device" | grep -q 'N960[N]'; then
+        if [ -z "$boot" ] || [ ! -b "$boot" ]; then
+            ui_print "! Cannot identify the N960N BOOT block device"
+            rm -rf /tmp/duhan
+            exit 1
+        fi
+
+        if ! $bb mount | $bb grep -Eq ' on /data( |/)'; then
+            ui_print "! /data is not mounted/decrypted"
+            ui_print "! Mount/decrypt internal storage before flashing Q-Kernel"
+            rm -rf /tmp/duhan
+            exit 1
+        fi
+
+        backup_dir="/sdcard/Q-Kernel-Backups"
+        if [ ! -d /sdcard ] && [ -d /data/media/0 ]; then
+            backup_dir="/data/media/0/Q-Kernel-Backups"
+        fi
+        if ! $bb mkdir -p "$backup_dir" || [ ! -w "$backup_dir" ]; then
+            ui_print "! Cannot create a persistent boot backup"
+            rm -rf /tmp/duhan
+            exit 1
+        fi
+
+        stamp=$($bb date +%Y%m%d-%H%M%S)
+        backup_file="$backup_dir/N960N-boot-$stamp.img"
+        if [ -e "$backup_file" ]; then
+            backup_file="$backup_dir/N960N-boot-$stamp-$.img"
+        fi
+
+        ui_print "- Backing up current BOOT partition..."
+        if ! $bb dd if="$boot" of="$backup_file" bs=4096; then
+            ui_print "! Failed to read the current BOOT partition"
+            rm -f "$backup_file"
+            rm -rf /tmp/duhan
+            exit 1
+        fi
+
+        set -- $($bb sha256sum "$boot" 2>/dev/null)
+        source_sha="$1"
+        set -- $($bb sha256sum "$backup_file" 2>/dev/null)
+        backup_sha="$1"
+        if [ -z "$source_sha" ] || [ "$source_sha" != "$backup_sha" ]; then
+            ui_print "! BOOT backup verification failed; no kernel was flashed"
+            rm -f "$backup_file"
+            rm -rf /tmp/duhan
+            exit 1
+        fi
+
+        if ! $bb printf '%s\\n' "$backup_sha" > "$backup_file.sha256"; then
+            ui_print "! Cannot write backup checksum; aborting"
+            rm -f "$backup_file" "$backup_file.sha256"
+            rm -rf /tmp/duhan
+            exit 1
+        fi
+        sync
+        ui_print "- Verified recovery backup:"
+        ui_print "  $backup_file"
+    fi
 
     ui_print " "
     ui_print "======================================"

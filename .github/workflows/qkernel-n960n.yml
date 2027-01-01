@@ -199,6 +199,30 @@ jobs:
           unzip -p "$kernel_zip" duhan/N960N-dtb-full | cmp -s - arch/arm64/boot/dtb.img
           unzip -p "$kernel_zip" META-INF/com/google/android/update-binary > /tmp/qkernel-update-binary
           bash -n /tmp/qkernel-update-binary
+          grep -Fq 'Q-Kernel-Backups' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq 'sha256sum' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq 'BOOT backup verification failed' DS/kernelzip/META-INF/com/google/android/update-binary
+          test -s DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq 'Q-Kernel-Backups' DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq 'sha256sum' DS/kernelrestore/META-INF/com/google/android/update-binary
+
+      - name: Build and validate N960N boot restore ZIP
+        shell: bash
+        run: |
+          restore_dir="$GITHUB_WORKSPACE/DS/kernelrestore"
+          restore_zip="$GITHUB_WORKSPACE/DS/Product/Q-Kernel-Restore-N960N.zip"
+          test -s DS/kernelzip/duhan/tools/busybox
+          mkdir -p "$restore_dir/tools" DS/Product
+          cp DS/kernelzip/duhan/tools/busybox "$restore_dir/tools/busybox"
+          chmod 755 "$restore_dir/tools/busybox"
+          test -s "$restore_dir/META-INF/com/google/android/update-binary"
+          bash -n "$restore_dir/META-INF/com/google/android/update-binary"
+          (cd "$restore_dir" && zip -qr "$restore_zip" .)
+          test -s "$restore_zip"
+          unzip -tq "$restore_zip" >/dev/null
+          unzip -p "$restore_zip" META-INF/com/google/android/update-binary > /tmp/qkernel-restore-binary
+          bash -n /tmp/qkernel-restore-binary
+          unzip -p "$restore_zip" tools/busybox | cmp -s - DS/kernelzip/duhan/tools/busybox
 
       - name: Upload N960N flashable kernel ZIP
         uses: actions/upload-artifact@v4

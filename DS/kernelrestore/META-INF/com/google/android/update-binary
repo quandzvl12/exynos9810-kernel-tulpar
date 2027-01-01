@@ -1,0 +1,108 @@
+#!/sbin/sh
+# Q-Kernel N960N BOOT recovery. Restores only a verified pre-flash BOOT image.
+if [ "$2" = "0" ]; then
+    OUTFD="/dev/null"
+else
+    OUTFD="/proc/self/fd/$2"
+fi
+ZIP="$3"
+
+ui_print() {
+    echo -n -e "ui_print $1\\n" > "$OUTFD"
+    echo -n -e "ui_print\\n" > "$OUTFD"
+}
+
+device=$(cat /proc/cmdline 2>/dev/null | sed 's/ /\\n/g' | grep "androidboot.bootloader")
+if ! echo "$device" | grep -q 'N960[N]'; then
+    ui_print "! This restore package is only for Galaxy Note9 N960N"
+    exit 1
+fi
+
+work="/tmp/qkernel-restore"
+rm -rf "$work"
+mkdir -p "$work" || exit 1
+unzip -o "$ZIP" -d "$work" >/dev/null 2>&1 || {
+    ui_print "! Cannot extract restore package"
+    rm -rf "$work"
+    exit 1
+}
+
+bb="$work/tools/busybox"
+if [ ! -x "$bb" ]; then
+    ui_print "! Recovery BusyBox is missing"
+    rm -rf "$work"
+    exit 1
+fi
+chmod 755 "$bb"
+
+if ! "$bb" mount | "$bb" grep -Eq ' on /data( |/)'; then
+    ui_print "! /data is not mounted/decrypted"
+    ui_print "! Mount/decrypt internal storage, then retry"
+    rm -rf "$work"
+    exit 1
+fi
+
+backup_dir="/sdcard/Q-Kernel-Backups"
+if [ ! -d /sdcard ] && [ -d /data/media/0 ]; then
+    backup_dir="/data/media/0/Q-Kernel-Backups"
+fi
+if [ ! -d "$backup_dir" ]; then
+    ui_print "! No persistent Q-Kernel boot backup was found"
+    rm -rf "$work"
+    exit 1
+fi
+
+boot=$("$bb" find /dev/block/platform -iname boot | "$bb" head -n 1)
+if [ -z "$boot" ] || [ ! -b "$boot" ]; then
+    ui_print "! Cannot identify the N960N BOOT block device"
+    rm -rf "$work"
+    exit 1
+fi
+
+backup=""
+expected=""
+for candidate in $("$bb" ls -1t "$backup_dir"/N960N-boot-*.img 2>/dev/null); do
+    [ -s "$candidate" ] || continue
+    [ -s "$candidate.sha256" ] || continue
+    expected=$("$bb" head -n 1 "$candidate.sha256" 2>/dev/null)
+    set -- $("$bb" sha256sum "$candidate" 2>/dev/null)
+    actual="$1"
+    if [ -n "$expected" ] && [ "$expected" = "$actual" ]; then
+        backup="$candidate"
+        break
+    fi
+done
+
+if [ -z "$backup" ]; then
+    ui_print "! No valid SHA-256-verified N960N BOOT backup was found"
+    rm -rf "$work"
+    exit 1
+fi
+
+ui_print "- Restoring BOOT from verified backup:"
+ui_print "  $backup"
+if ! "$bb" dd if="$backup" of="$boot" bs=4096; then
+    ui_print "! BOOT restore write failed"
+    sync
+    rm -rf "$work"
+    exit 1
+fi
+sync
+
+set -- $("$bb" sha256sum "$boot" 2>/dev/null)
+written_sha="$1"
+if [ -z "$written_sha" ] || [ "$written_sha" != "$expected" ]; then
+    ui_print "! BOOT restore read-back verification failed"
+    ui_print "! Do not reboot; seek recovery assistance"
+    rm -rf "$work"
+    exit 1
+fi
+
+ui_print " "
+ui_print "======================================"
+ui_print "  Original BOOT restored"
+ui_print "  Reboot to the previous system"
+ui_print "======================================"
+rm -rf "$work"
+sync
+exit 0
