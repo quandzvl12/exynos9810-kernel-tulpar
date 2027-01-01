@@ -76,7 +76,8 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
         stamp=$($bb date +%Y%m%d-%H%M%S)
         backup_file="$backup_dir/N960N-boot-$stamp.img"
         if [ -e "$backup_file" ]; then
-            backup_file="$backup_dir/N960N-boot-$stamp-$.img"
+            suffix=$($bb date +%s)
+            backup_file="$backup_dir/N960N-boot-$stamp-$suffix.img"
         fi
 
         ui_print "- Backing up current BOOT partition..."
@@ -98,7 +99,7 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
             exit 1
         fi
 
-        if ! $bb printf '%s\\n' "$backup_sha" > "$backup_file.sha256"; then
+        if ! printf '%s\n' "$backup_sha" > "$backup_file.sha256"; then
             ui_print "! Cannot write backup checksum; aborting"
             rm -f "$backup_file" "$backup_file.sha256"
             rm -rf /tmp/duhan

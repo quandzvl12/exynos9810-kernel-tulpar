@@ -223,6 +223,9 @@ jobs:
           unzip -p "$restore_zip" META-INF/com/google/android/update-binary > /tmp/qkernel-restore-binary
           bash -n /tmp/qkernel-restore-binary
           unzip -p "$restore_zip" tools/busybox | cmp -s - DS/kernelzip/duhan/tools/busybox
+          unzip -l "$restore_zip" | grep -Fq 'META-INF/com/google/android/update-binary'
+          unzip -l "$restore_zip" | grep -Fq 'tools/busybox'
+          grep -Fq 'N960N-boot-$stamp-$suffix.img' DS/kernelzip/META-INF/com/google/android/update-binary
 
       - name: Upload N960N flashable kernel ZIP
         uses: actions/upload-artifact@v4

@@ -8,11 +8,11 @@ fi
 ZIP="$3"
 
 ui_print() {
-    echo -n -e "ui_print $1\\n" > "$OUTFD"
-    echo -n -e "ui_print\\n" > "$OUTFD"
+    echo -n -e "ui_print $1\n" > "$OUTFD"
+    echo -n -e "ui_print\n" > "$OUTFD"
 }
 
-device=$(cat /proc/cmdline 2>/dev/null | sed 's/ /\\n/g' | grep "androidboot.bootloader")
+device=$(cat /proc/cmdline 2>/dev/null | sed 's/ /\n/g' | grep "androidboot.bootloader")
 if ! echo "$device" | grep -q 'N960[N]'; then
     ui_print "! This restore package is only for Galaxy Note9 N960N"
     exit 1
