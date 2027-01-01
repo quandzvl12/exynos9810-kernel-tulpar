@@ -378,8 +378,10 @@ static int __exynos_cpufreq_target(struct cpufreq_policy *policy,
 
 	mutex_lock(&domain->lock);
 
-	if (!domain->enabled)
+	if (!domain->enabled) {
+		ret = -EAGAIN;
 		goto out;
+	}
 
 	real_freq = get_freq(domain);
 	if (domain->old != real_freq) {
@@ -571,19 +573,18 @@ static int dm_scaler(enum exynos_dm_type dm_type, unsigned int target_freq,
 	struct cpumask mask;
 	int ret;
 
-	/* Skip scaling if all cpus of domain are hotplugged out */
+	if (!domain)
+		return -ENODEV;
+
 	cpumask_and(&mask, &domain->cpus, cpu_online_mask);
-	if (cpumask_weight(&mask) == 0)
-		return 0;
+	if (cpumask_empty(&mask))
+		return -EAGAIN;
 
 	if (relation == EXYNOS_DM_RELATION_L)
 		relation = CPUFREQ_RELATION_L;
 	else
 		relation = CPUFREQ_RELATION_H;
 
-	cpumask_and(&mask, &domain->cpus, cpu_online_mask);
-	if (cpumask_empty(&mask))
-		return -ENODEV;
 	policy = cpufreq_cpu_get(cpumask_first(&mask));
 	if (!policy) {
 		pr_err("%s: failed get cpufreq policy\n", __func__);
