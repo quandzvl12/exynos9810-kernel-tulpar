@@ -289,15 +289,26 @@ static int exynos_hpgov_hp_callback(struct notifier_block *nfb,
 		cpumask_set_cpu(cpu, &exynos_hpgov.big_cpu_mask);
 		big_cpu_cnt = cpumask_weight(&exynos_hpgov.big_cpu_mask);
 		/*
-		 * if policy_update_mask is 1, it means first hotplug in
-		 * of fast_cpu domain
+		 * The first BIG CPU is not online yet at UP_PREPARE. Its policy
+		 * is refreshed from CPU_ONLINE below, once the policy can be used.
 		 */
 		if (big_cpu_cnt == 1)
 			break;
 
 		cpumask_and(&mask, &exynos_hpgov.big_cpu_mask, cpu_online_mask);
-		if (exynos_hpgov_max_freq_control(cpumask_first(&mask)))
+		if (!cpumask_empty(&mask) &&
+		    exynos_hpgov_max_freq_control(cpumask_first(&mask)))
 			return NOTIFY_BAD;
+		break;
+	case CPU_ONLINE:
+		big_cpu_cnt = cpumask_weight(&exynos_hpgov.big_cpu_mask);
+		if (big_cpu_cnt == 1) {
+			cpumask_and(&mask, &exynos_hpgov.big_cpu_mask,
+				    cpu_online_mask);
+			if (!cpumask_empty(&mask) &&
+			    exynos_hpgov_max_freq_control(cpumask_first(&mask)))
+				return NOTIFY_BAD;
+		}
 		break;
 	case CPU_DEAD:
 	case CPU_UP_CANCELED:
@@ -306,14 +317,12 @@ static int exynos_hpgov_hp_callback(struct notifier_block *nfb,
 
 		cpumask_clear_cpu(cpu, &exynos_hpgov.big_cpu_mask);
 		big_cpu_cnt = cpumask_weight(&exynos_hpgov.big_cpu_mask);
-		/*
-		 * if policy_update_mask is 0, it means last hotplug out
-		 * of fast_cpu domain
-		 */
 		if (big_cpu_cnt == 0)
 			break;
 
-		if (exynos_hpgov_max_freq_control(cpumask_first(&exynos_hpgov.big_cpu_mask)))
+		cpumask_and(&mask, &exynos_hpgov.big_cpu_mask, cpu_online_mask);
+		if (!cpumask_empty(&mask) &&
+		    exynos_hpgov_max_freq_control(cpumask_first(&mask)))
 			return NOTIFY_BAD;
 		break;
 	default:
@@ -413,12 +422,29 @@ static int exynos_hpgov_do_update_governor(void *data)
 	return 0;
 }
 
+static void exynos_hpgov_refresh_policy(void)
+{
+	struct cpumask mask;
+	int cpu, ret;
+
+	cpumask_and(&mask, &exynos_hpgov.big_cpu_mask, cpu_online_mask);
+	if (cpumask_empty(&mask))
+		return;
+
+	cpu = cpumask_first(&mask);
+	ret = cpufreq_update_policy(cpu);
+	if (ret)
+		pr_warn_ratelimited("HP_GOV: failed to refresh BIG CPU policy for CPU%d: %d\n",
+				    cpu, ret);
+}
+
 static void __exynos_hpgov_set_disable(void)
 {
 	if (exynos_hpgov.task)
 		kthread_stop(exynos_hpgov.task);
 
 	pm_qos_update_request(&hpgov_min_pm_qos, PM_QOS_CPU_ONLINE_MAX_DEFAULT_VALUE);
+	exynos_hpgov_refresh_policy();
 
 	pr_info("HP_GOV: Stop hotplug governor\n");
 }
@@ -446,6 +472,9 @@ static void __exynos_hpgov_set_enable(void)
 
 	if (exynos_hpgov.task)
 		wake_up_process(exynos_hpgov.task);
+
+	/* Recompute policy max immediately for the current BIG online-core count. */
+	exynos_hpgov_refresh_policy();
 
 	pr_info("HP_GOV: Start hotplug governor\n");
 }

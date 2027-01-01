@@ -255,7 +255,8 @@ static unsigned int exynos_cpufreq_hpgov_limit_target(
 
 static int scale(struct exynos_cpufreq_domain *domain,
 				struct cpufreq_policy *policy,
-				unsigned int target_freq)
+				unsigned int target_freq,
+				unsigned int *scaled_freq)
 {
 	int ret;
 	struct cpufreq_freqs freqs;
@@ -285,6 +286,10 @@ static int scale(struct exynos_cpufreq_domain *domain,
 	ret = post_scale();
 	if (ret)
 		goto fail_scale;
+
+	/* Keep software state aligned with the frequency CAL reports after clamping. */
+	if (scaled_freq)
+		*scaled_freq = get_freq(domain);
 
 fail_scale:
 	/* In scaling failure case, logs -1 to exynos snapshot */
@@ -401,14 +406,18 @@ static int __exynos_cpufreq_target(struct cpufreq_policy *policy,
 	if (domain->old == target_freq)
 		goto out;
 
-	ret = scale(domain, policy, target_freq);
-	if (ret)
-		goto out;
+	{
+		unsigned int scaled_freq = target_freq;
 
-	pr_debug("CPUFREQ domain%d frequency change %u kHz -> %u kHz\n",
-			domain->id, domain->old, target_freq);
+		ret = scale(domain, policy, target_freq, &scaled_freq);
+		if (ret)
+			goto out;
 
-	domain->old = target_freq;
+		pr_debug("CPUFREQ domain%d frequency change %u kHz -> %u kHz\n",
+				domain->id, domain->old, scaled_freq);
+
+		domain->old = scaled_freq;
+	}
 
 out:
 	mutex_unlock(&domain->lock);
