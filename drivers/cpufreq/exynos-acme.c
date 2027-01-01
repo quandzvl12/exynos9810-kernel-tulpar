@@ -398,7 +398,9 @@ static int __exynos_cpufreq_target(struct cpufreq_policy *policy,
 	 */
 	index = cpufreq_frequency_table_target(policy, target_freq, relation);
 	if (index < 0) {
-		pr_err("target frequency(%d) out of range\n", target_freq);
+		ret = index;
+		pr_err_ratelimited("domain%d: no valid OPP for target %u kHz (policy %u-%u): %d\n",
+				domain->id, target_freq, policy->min, policy->max, ret);
 		goto out;
 	}
 
