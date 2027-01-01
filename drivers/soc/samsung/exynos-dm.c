@@ -861,7 +861,7 @@ static int __DM_CALL(enum exynos_dm_type dm_type, unsigned long *target_freq)
 
 	exynos_ss_dm((int)dm_type, *target_freq, 3, pre_time, time);
 
-	return 0;
+	return ret;
 }
 
 static int dm_data_updater(enum exynos_dm_type dm_type)
