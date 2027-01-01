@@ -38,26 +38,34 @@ static struct dvfs_info dvfs;
 static int gpu_dvfs_handler_init(void);
 static int gpu_dvfs_handler_deinit(void);
 
-static void gpex_dvfs_context_init(struct device **dev)
+static int gpex_dvfs_context_init(struct device **dev)
 {
 	int i;
 	const char *of_string;
 	gpu_dt *dt = gpexbe_devicetree_get_gpu_dt();
+
+	if (!dev || !*dev || !dt || !dt->gpu_dvfs_table ||
+	    !dt->gpu_dvfs_table_size.row)
+		return -EINVAL;
+
 	dvfs.kbdev = container_of(dev, struct kbase_device, dev);
 	dvfs.table_size = dt->gpu_dvfs_table_size.row;
 	dvfs.table = kcalloc(dvfs.table_size, sizeof(*dvfs.table), GFP_KERNEL);
+	if (!dvfs.table)
+		return -ENOMEM;
 
 	for (i = 0; i < dvfs.table_size; i++) {
 		dvfs.table[i].clock = dt->gpu_dvfs_table[i].clock;
-		dvfs.table[i].voltage = 0; // get it from gpex_clock
+		dvfs.table[i].voltage = 0;
 		dvfs.table[i].min_threshold = dt->gpu_dvfs_table[i].min_threshold;
 		dvfs.table[i].max_threshold = dt->gpu_dvfs_table[i].max_threshold;
 		dvfs.table[i].down_staycount = dt->gpu_dvfs_table[i].down_staycount;
 	}
 
 	of_string = gpexbe_devicetree_get_str(governor);
-
-	if (!strncmp("interactive", of_string, strlen("interactive"))) {
+	if (!of_string) {
+		dvfs.governor_type = G3D_DVFS_GOVERNOR_DEFAULT;
+	} else if (!strncmp("interactive", of_string, strlen("interactive"))) {
 		dvfs.governor_type = G3D_DVFS_GOVERNOR_INTERACTIVE;
 		dvfs.interactive.highspeed_clock =
 			gpexbe_devicetree_get_int(interactive_info.highspeed_clock);
@@ -77,12 +85,16 @@ static void gpex_dvfs_context_init(struct device **dev)
 		dvfs.governor_type = G3D_DVFS_GOVERNOR_DEFAULT;
 	}
 
-	for (i = 0; i < G3D_MAX_GOVERNOR_NUM; i++) {
+	for (i = 0; i < G3D_MAX_GOVERNOR_NUM; i++)
 		gpu_dvfs_update_start_clk(i, gpex_clock_get_boot_clock());
-	}
 
 	dvfs.gpu_dvfs_config_clock = gpexbe_devicetree_get_int(gpu_dvfs_bl_config_clock);
 	dvfs.polling_speed = gpexbe_devicetree_get_int(gpu_dvfs_polling_time);
+	if (dvfs.polling_speed < GPEX_DVFS_MIN_POLLING_SPEED ||
+	    dvfs.polling_speed > GPEX_DVFS_MAX_POLLING_SPEED)
+		dvfs.polling_speed = 16;
+
+	return 0;
 }
 
 static int gpu_dvfs_calculate_env_data(void)
@@ -258,49 +270,83 @@ static int gpu_pm_metrics_init(void)
 {
 	INIT_DELAYED_WORK(&dvfs.dvfs_work, dvfs_callback);
 	dvfs.dvfs_wq = create_workqueue("g3d_dvfs");
+	if (!dvfs.dvfs_wq)
+		return -ENOMEM;
 
-	queue_delayed_work_on(0, dvfs.dvfs_wq, &dvfs.dvfs_work,
-			      msecs_to_jiffies(dvfs.polling_speed));
+	if (!queue_delayed_work_on(0, dvfs.dvfs_wq, &dvfs.dvfs_work,
+				   msecs_to_jiffies(dvfs.polling_speed))) {
+		destroy_workqueue(dvfs.dvfs_wq);
+		dvfs.dvfs_wq = NULL;
+		return -EIO;
+	}
 
 	return 0;
 }
 
 static void gpu_pm_metrics_term(void)
 {
-	cancel_delayed_work(&dvfs.dvfs_work);
+	unsigned long flags;
+
+	if (!dvfs.dvfs_wq)
+		return;
+
+	spin_lock_irqsave(&dvfs.spinlock, flags);
+	dvfs.timer_active = false;
+	spin_unlock_irqrestore(&dvfs.spinlock, flags);
+
+	cancel_delayed_work_sync(&dvfs.dvfs_work);
 	flush_workqueue(dvfs.dvfs_wq);
 	destroy_workqueue(dvfs.dvfs_wq);
+	dvfs.dvfs_wq = NULL;
 }
 
 int gpex_dvfs_init(struct device **dev)
 {
+	int ret;
+
 	spin_lock_init(&dvfs.spinlock);
 	mutex_init(&dvfs.handler_lock);
 
-	gpex_dvfs_context_init(dev);
+	ret = gpex_dvfs_context_init(dev);
+	if (ret)
+		return ret;
 
-	gpu_dvfs_governor_init(&dvfs);
+	ret = gpu_dvfs_governor_init(&dvfs);
+	if (ret)
+		goto err_table;
 
-	gpu_dvfs_handler_init();
+	ret = gpu_dvfs_handler_init();
+	if (ret)
+		goto err_table;
 
-	/* dvfs wq start */
-	gpu_pm_metrics_init();
+	ret = gpu_pm_metrics_init();
+	if (ret)
+		goto err_handler;
 
 	gpex_dvfs_sysfs_init(&dvfs);
-
 	gpex_dvfs_external_init(&dvfs);
-
 	gpex_utils_get_exynos_context()->dvfs = &dvfs;
-
 	return 0;
+
+err_handler:
+	gpu_dvfs_handler_deinit();
+err_table:
+	kfree(dvfs.table);
+	dvfs.table = NULL;
+	dvfs.table_size = 0;
+	dvfs.kbdev = NULL;
+	return ret;
 }
 
 void gpex_dvfs_term(void)
 {
-	/* DVFS stuff */
 	gpu_pm_metrics_term();
 	gpu_dvfs_handler_deinit();
+	kfree(dvfs.table);
+	dvfs.table = NULL;
+	dvfs.table_size = 0;
 	dvfs.kbdev = NULL;
+	gpex_utils_get_exynos_context()->dvfs = NULL;
 }
 
 int gpex_dvfs_get_status(void)

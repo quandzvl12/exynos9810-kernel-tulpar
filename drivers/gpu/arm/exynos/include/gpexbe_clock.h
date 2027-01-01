@@ -47,7 +47,7 @@ void gpexbe_clock_term(void);
  *
  * Constructs frequency-voltage table by getting the information from cal-if.
  *
- * Return: 0 on success
+ * Return: number of entries copied, or a negative errno
  */
 int gpexbe_clock_get_rate_asv_table(struct freq_volt *fv_array, int level_num);
 

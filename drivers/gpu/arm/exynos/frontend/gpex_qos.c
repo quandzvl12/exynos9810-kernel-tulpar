@@ -120,18 +120,30 @@ int gpex_qos_unset(gpex_qos_flag flags)
 
 int gpex_qos_init(void)
 {
-	int i = 0;
+	int i;
 	gpu_dt *dt = gpexbe_devicetree_get_gpu_dt();
 
-	/* TODO: check dependent backends are initializaed */
+	if (!dt || !dt->gpu_dvfs_table || !dt->gpu_cl_pmqos_table ||
+	    !dt->gpu_dvfs_table_size.row || !dt->gpu_cl_pmqos_table_size.row)
+		return -EINVAL;
 
 	spin_lock_init(&qos_info.bts_spinlock);
-
+	qos_info.is_pm_qos_init = false;
 	qos_info.gpu_bts_support = (bool)gpexbe_devicetree_get_int(gpu_bts_support);
 	qos_info.mo_min_clock = gpexbe_devicetree_get_int(gpu_mo_min_clock);
-
 	qos_info.qos_table_size = dt->gpu_dvfs_table_size.row;
+	qos_info.clqos_table_size = dt->gpu_cl_pmqos_table_size.row;
+
 	qos_table = kcalloc(qos_info.qos_table_size, sizeof(*qos_table), GFP_KERNEL);
+	if (!qos_table)
+		return -ENOMEM;
+
+	clqos_table = kcalloc(qos_info.clqos_table_size, sizeof(*clqos_table), GFP_KERNEL);
+	if (!clqos_table) {
+		kfree(qos_table);
+		qos_table = NULL;
+		return -ENOMEM;
+	}
 
 	for (i = 0; i < qos_info.qos_table_size; i++) {
 		qos_table[i].gpu_clock = dt->gpu_dvfs_table[i].clock;
@@ -141,17 +153,6 @@ int gpex_qos_init(void)
 		qos_table[i].cpu_big_max_freq = dt->gpu_dvfs_table[i].cpu_big_max_freq;
 		qos_table[i].llc_ways = dt->gpu_dvfs_table[i].llc_ways;
 	}
-
-#if 0
-	if (gpex_qos_get_table_idx(qos_info.mo_min_clock) < 0) {
-		/* TODO: print error msg */
-		BUG();
-		return -1;
-	}
-#endif
-
-	qos_info.clqos_table_size = dt->gpu_cl_pmqos_table_size.row;
-	clqos_table = kcalloc(qos_info.clqos_table_size, sizeof(*clqos_table), GFP_KERNEL);
 
 	for (i = 0; i < qos_info.clqos_table_size; i++) {
 		clqos_table[i].gpu_clock = dt->gpu_cl_pmqos_table[i].clock;
@@ -166,25 +167,28 @@ int gpex_qos_init(void)
 	qos_info.gpu_heavy_compute_vk_cpu0_min_clock =
 		gpexbe_devicetree_get_int(gpu_heavy_compute_vk_cpu0_min_clock);
 
-	/* Request to set QOS of other IPs */
-	gpexbe_qos_request_add(PMQOS_MIF | PMQOS_LITTLE | PMQOS_MIDDLE | PMQOS_BIG | PMQOS_MIN |
-			       PMQOS_MAX);
-
+	gpexbe_qos_request_add(PMQOS_MIF | PMQOS_LITTLE | PMQOS_MIDDLE | PMQOS_BIG |
+			       PMQOS_MIN | PMQOS_MAX);
 	qos_info.is_pm_qos_init = true;
 
 	gpex_utils_get_exynos_context()->qos_info = &qos_info;
 	gpex_utils_get_exynos_context()->qos_table = qos_table;
 	gpex_utils_get_exynos_context()->clqos_table = clqos_table;
-
 	return 0;
 }
 
 void gpex_qos_term(void)
 {
-	gpexbe_qos_request_remove(PMQOS_MIF | PMQOS_LITTLE | PMQOS_MIDDLE | PMQOS_BIG | PMQOS_MIN |
-				  PMQOS_MAX);
+	if (qos_info.is_pm_qos_init)
+		gpexbe_qos_request_remove(PMQOS_MIF | PMQOS_LITTLE | PMQOS_MIDDLE |
+					  PMQOS_BIG | PMQOS_MIN | PMQOS_MAX);
 	kfree(qos_table);
 	kfree(clqos_table);
+	qos_table = NULL;
+	clqos_table = NULL;
+	gpex_utils_get_exynos_context()->qos_info = NULL;
+	gpex_utils_get_exynos_context()->qos_table = NULL;
+	gpex_utils_get_exynos_context()->clqos_table = NULL;
 	qos_info.is_pm_qos_init = false;
 }
 

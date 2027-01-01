@@ -78,115 +78,158 @@ u64 gpex_clock_get_time_busy(int level)
  ******************************************/
 static int gpex_clock_update_config_data_from_dt(void)
 {
-	int ret = 0;
+	dt_clock_item *dt_clock_table = gpexbe_devicetree_get_clock_table();
 	struct freq_volt *fv_array;
-	int asv_lv_num;
-	int i, j;
+	int asv_lv_num, ret, i, j;
+	int first = -1, last = -1;
+	int cal_max, requested_max, requested_min;
+	int boot_clock, max_limit = 0;
 
-	clk_info.gpu_max_clock = gpexbe_devicetree_get_int(gpu_max_clock);
-	clk_info.gpu_min_clock = gpexbe_devicetree_get_int(gpu_min_clock);
-	clk_info.boot_clock = gpexbe_clock_get_boot_freq();
-	clk_info.gpu_max_clock_limit = gpexbe_clock_get_max_freq();
+	requested_max = gpexbe_devicetree_get_int(gpu_max_clock);
+	requested_min = gpexbe_devicetree_get_int(gpu_min_clock);
+	cal_max = gpexbe_clock_get_max_freq();
+	boot_clock = gpexbe_devicetree_get_int(gpu_dvfs_start_clock);
+	if (!boot_clock)
+		boot_clock = gpexbe_clock_get_boot_freq();
 
-	/* TODO: rename the table_size variable to something more sensible like  row_cnt */
 	clk_info.table_size = gpexbe_devicetree_get_int(gpu_dvfs_table_size.row);
-	clk_info.table = kcalloc(clk_info.table_size, sizeof(gpu_clock_info), GFP_KERNEL);
+	if (!dt_clock_table || clk_info.table_size <= 0 ||
+	    requested_max <= 0 || requested_min <= 0 ||
+	    requested_min > requested_max || cal_max <= 0)
+		return -EINVAL;
+
+	requested_max = min(requested_max, cal_max);
+	if (requested_min > requested_max)
+		return -ERANGE;
+
+	clk_info.table = kcalloc(clk_info.table_size, sizeof(*clk_info.table), GFP_KERNEL);
+	if (!clk_info.table)
+		return -ENOMEM;
 
 	asv_lv_num = gpexbe_clock_get_level_num();
-	fv_array = kcalloc(asv_lv_num, sizeof(*fv_array), GFP_KERNEL);
+	if (asv_lv_num <= 0 || asv_lv_num > 48)
+		return -EINVAL;
 
+	fv_array = kcalloc(asv_lv_num, sizeof(*fv_array), GFP_KERNEL);
 	if (!fv_array)
 		return -ENOMEM;
 
 	ret = gpexbe_clock_get_rate_asv_table(fv_array, asv_lv_num);
-	if (!ret)
-		GPU_LOG(MALI_EXYNOS_ERROR, "Failed to get G3D ASV table from CAL IF\n");
+	if (ret < asv_lv_num) {
+		ret = ret < 0 ? ret : -EINVAL;
+		goto out_free_asv;
+	}
 
 	for (i = 0; i < asv_lv_num; i++) {
 		int cal_freq = fv_array[i].freq;
 		int cal_vol = fv_array[i].volt;
-		dt_clock_item *dt_clock_table = gpexbe_devicetree_get_clock_table();
 
-		if (cal_freq <= clk_info.gpu_max_clock && cal_freq >= clk_info.gpu_min_clock) {
-			for (j = 0; j < clk_info.table_size; j++) {
-				if (cal_freq == dt_clock_table[j].clock) {
-					clk_info.table[j].clock = cal_freq;
-					clk_info.table[j].voltage = cal_vol;
-				}
+		if (cal_freq <= 0 || cal_vol <= 0 ||
+		    cal_freq > requested_max || cal_freq < requested_min)
+			continue;
+
+		for (j = 0; j < clk_info.table_size; j++) {
+			if (cal_freq == dt_clock_table[j].clock) {
+				clk_info.table[j].clock = cal_freq;
+				clk_info.table[j].voltage = cal_vol;
+				break;
 			}
 		}
 	}
 
-
-	/*
-	 * CAL/ASV is the source of truth for usable GPU OPPs.  A DTS row
-	 * without a matching CAL frequency must never become a selectable
-	 * frequency.  If the advertised top row is absent, cap the governor
-	 * and its hardware limit at the first (highest) row present in both.
-	 */
-	{
-		dt_clock_item *dt_tbl = gpexbe_devicetree_get_clock_table();
-
-		for (j = 0; j < clk_info.table_size; j++)
-			pr_info("gpex: dvfs row %d: dt=%d kHz, CAL level %s\n", j,
-				dt_tbl[j].clock, clk_info.table[j].clock ? "found" : "missing");
-	}
-
-	for (j = 0; j < clk_info.table_size; j++)
-		if (clk_info.table[j].clock)
-			break;
-
-	if (j < clk_info.table_size &&
-	    clk_info.table[j].clock < clk_info.gpu_max_clock) {
-		pr_warn("gpex: CAL has no %d kHz level, limiting max clock to %d kHz\n",
-			clk_info.gpu_max_clock, clk_info.table[j].clock);
-		clk_info.gpu_max_clock = clk_info.table[j].clock;
-		if (clk_info.gpu_max_clock_limit > clk_info.gpu_max_clock)
-			clk_info.gpu_max_clock_limit = clk_info.gpu_max_clock;
-	}
-
 	kfree(fv_array);
 
+	/*
+	 * CAL/ASV owns the usable OPPs. Keep only the contiguous DT range
+	 * backed by real CAL frequencies and voltages; the governor must
+	 * never step through a missing row.
+	 */
+	for (j = 0; j < clk_info.table_size; j++) {
+		if (!clk_info.table[j].clock)
+			continue;
+		if (first < 0)
+			first = j;
+		last = j;
+	}
+
+	if (first < 0 || last < first)
+		return -EINVAL;
+
+	for (j = first; j <= last; j++) {
+		if (!clk_info.table[j].clock || !clk_info.table[j].voltage ||
+		    (j > first &&
+		     clk_info.table[j - 1].clock <= clk_info.table[j].clock))
+			return -EINVAL;
+	}
+
+	clk_info.gpu_max_clock = clk_info.table[first].clock;
+	clk_info.gpu_min_clock = clk_info.table[last].clock;
+
+	max_limit = gpexbe_devicetree_get_int(gpu_max_clock_limit);
+	if (max_limit <= 0 || max_limit > cal_max)
+		max_limit = cal_max;
+	max_limit = min(max_limit, clk_info.gpu_max_clock);
+
+	/* A ceiling between OPPs is rounded down, never up. */
+	for (j = first; j <= last; j++) {
+		if (clk_info.table[j].clock <= max_limit) {
+			max_limit = clk_info.table[j].clock;
+			break;
+		}
+	}
+	if (j > last || max_limit < clk_info.gpu_min_clock)
+		return -ERANGE;
+
+	clk_info.gpu_max_clock_limit = max_limit;
+	clk_info.boot_clock = boot_clock;
+	if (gpex_clock_get_table_idx(clk_info.boot_clock) < first ||
+	    gpex_clock_get_table_idx(clk_info.boot_clock) > last)
+		return -EINVAL;
+
+	for (j = 0; j < clk_info.table_size; j++)
+		pr_info("gpex: row %d dt=%d cal=%d voltage=%d\n", j,
+			dt_clock_table[j].clock, clk_info.table[j].clock,
+			clk_info.table[j].voltage);
+
 	return 0;
+
+out_free_asv:
+	kfree(fv_array);
+	return ret;
 }
 
 static int set_clock_using_calapi(int clk)
 {
 	int ret = 0;
+	int actual;
 
 	gpex_pm_lock();
 
 	if (!gpex_pm_get_status(false)) {
-		ret = -1;
+		ret = -EHOSTDOWN;
 		GPU_LOG(MALI_EXYNOS_INFO, "%s: can't set clock in the power-off state!\n",
 			__func__);
-		goto err;
+		goto out;
 	}
 
-	if (clk == clk_info.cur_clock) {
-		ret = 0;
-		GPU_LOG(MALI_EXYNOS_DEBUG, "%s: skipped to set clock for %dMhz!\n", __func__,
-			clk_info.cur_clock);
-
-		gpex_pm_unlock();
-
-		return ret;
-	}
+	if (clk == clk_info.cur_clock)
+		goto out;
 
 	gpexbe_debug_dbg_snapshot_freq_in(clk_info.cur_clock, clk);
+	ret = gpexbe_clock_set_rate(clk);
+	actual = gpexbe_clock_get_rate();
+	gpexbe_debug_dbg_snapshot_freq_out(clk_info.cur_clock, actual);
 
-	gpexbe_clock_set_rate(clk);
+	if (actual > 0 && gpex_clock_get_table_idx(actual) >= 0)
+		clk_info.cur_clock = actual;
+	else if (!ret)
+		ret = -EIO;
 
-	gpexbe_debug_dbg_snapshot_freq_out(clk_info.cur_clock, clk);
-
-	clk_info.cur_clock = gpexbe_clock_get_rate();
-
-	GPU_LOG_DETAILED(MALI_EXYNOS_DEBUG, LSI_CLOCK_VALUE, clk, clk_info.cur_clock,
-			 "clock set: %d, clock get: %d\n", clk, clk_info.cur_clock);
-
-err:
+	GPU_LOG_DETAILED(MALI_EXYNOS_DEBUG, LSI_CLOCK_VALUE, clk, actual,
+			 "clock requested: %d, actual: %d, CAL result: %d\n",
+			 clk, actual, ret);
+out:
 	gpex_pm_unlock();
-
 	return ret;
 }
 
@@ -194,27 +237,24 @@ int gpex_get_valid_gpu_clock(int clock, bool is_round_up)
 {
 	int i, min_clock_idx, max_clock_idx;
 
-	/* Zero Value for Unlock*/
 	if (clock == 0)
 		return 0;
 
 	min_clock_idx = gpex_clock_get_table_idx(gpex_clock_get_min_clock());
 	max_clock_idx = gpex_clock_get_table_idx(gpex_clock_get_max_clock());
+	if (min_clock_idx < 0 || max_clock_idx < 0 || min_clock_idx < max_clock_idx)
+		return -EINVAL;
 
-	if ((clock - gpex_clock_get_min_clock()) < 0)
+	if (clock < gpex_clock_get_min_clock())
 		return clk_info.table[min_clock_idx].clock;
 
 	if (is_round_up) {
-		/* Round Up if min lock sequence */
-		/* ex) invalid input 472Mhz -> valid min lock 400Mhz?500Mhz? -> min lock = 500Mhz */
 		for (i = min_clock_idx; i >= max_clock_idx; i--)
-			if (clock - (int)(clk_info.table[i].clock) <= 0)
+			if (clock <= clk_info.table[i].clock)
 				return clk_info.table[i].clock;
 	} else {
-		/* Round Down if max lock sequence. */
-		/* ex) invalid input 472Mhz -> valid max lock 400Mhz?500Mhz? -> max lock = 400Mhz */
 		for (i = max_clock_idx; i <= min_clock_idx; i++)
-			if (clock - (int)(clk_info.table[i].clock) >= 0)
+			if (clock >= clk_info.table[i].clock)
 				return clk_info.table[i].clock;
 	}
 
@@ -224,26 +264,30 @@ int gpex_get_valid_gpu_clock(int clock, bool is_round_up)
 int gpex_clock_update_time_in_state(int clock)
 {
 	u64 current_time;
-	int level = gpex_clock_get_table_idx(clock);
+	int level, max_level, min_level, util;
 
-	if (clk_info.prev_time_in_state_time == 0)
+	if (!clk_info.table || clk_info.table_size <= 0)
+		return -EINVAL;
+
+	max_level = gpex_clock_get_table_idx(clk_info.gpu_max_clock);
+	min_level = gpex_clock_get_table_idx(clk_info.gpu_min_clock);
+	if (max_level < 0 || min_level < max_level)
+		return -EINVAL;
+
+	level = gpex_clock_get_table_idx(clock);
+	if (!clk_info.prev_time_in_state_time)
 		clk_info.prev_time_in_state_time = get_jiffies_64();
 
 	current_time = get_jiffies_64();
-	if ((level >= gpex_clock_get_table_idx(clk_info.gpu_max_clock)) &&
-	    (level <= gpex_clock_get_table_idx(clk_info.gpu_min_clock))) {
+	if (level >= max_level && level <= min_level) {
+		util = gpexbe_utilization_get_utilization();
+		util = clamp(util, 0, 100);
 		clk_info.table[level].time += current_time - clk_info.prev_time_in_state_time;
 		clk_info.table[level].time_busy +=
-			(u64)((current_time - clk_info.prev_time_in_state_time)
-					* gpexbe_utilization_get_utilization());
-		GPU_LOG(MALI_EXYNOS_DEBUG,
-			"%s: util = %d cur_clock[%d] = %d time_busy[%d] = %llu(%llu)\n", __func__,
-			gpexbe_utilization_get_utilization(), level, clock, level,
-			clk_info.table[level].time_busy / 100, clk_info.table[level].time);
+			(u64)(current_time - clk_info.prev_time_in_state_time) * util;
 	}
 
 	clk_info.prev_time_in_state_time = current_time;
-
 	return 0;
 }
 
@@ -254,40 +298,36 @@ u64 gpex_clock_get_time_in_state_last_update(void)
 
 static int gpex_clock_set_helper(int clock)
 {
-	int ret = 0;
-	bool is_up = false;
-	static int prev_clock = -1;
-	int clk_idx = 0;
+	int ret, previous_clock, actual_clock;
+	bool is_up;
 
-	if (gpex_ifpo_get_status() == IFPO_POWER_DOWN) {
-		GPU_LOG(MALI_EXYNOS_INFO,
-			"%s: can't set clock in the ifpo mode (requested clock %d)\n", __func__,
-			clock);
-		return 0;
+	if (gpex_ifpo_get_status() == IFPO_POWER_DOWN)
+		return -EHOSTDOWN;
+
+	if (gpex_clock_get_table_idx(clock) < 0)
+		return -EINVAL;
+
+	previous_clock = clk_info.cur_clock;
+	if (previous_clock <= 0) {
+		previous_clock = gpexbe_clock_get_rate();
+		if (gpex_clock_get_table_idx(previous_clock) >= 0)
+			clk_info.cur_clock = previous_clock;
 	}
+	is_up = previous_clock <= 0 || previous_clock < clock;
 
-	clk_idx = gpex_clock_get_table_idx(clock);
-	if (clk_idx < 0) {
-		GPU_LOG(MALI_EXYNOS_ERROR, "%s: mismatch clock error (%d)\n", __func__, clock);
-		return -1;
-	}
-
-	is_up = prev_clock < clock;
-
-	/* TODO: is there a need to set PMQOS before or after setting gpu clock?
-	 * Why not move this call so pmqos is set in set_clock_using_calapi ?
-	 */
-	/* TODO: better range checking for platform step */
 	if (is_up)
 		gpex_qos_set_from_clock(clock);
 
-	set_clock_using_calapi(clock);
+	ret = set_clock_using_calapi(clock);
+	actual_clock = clk_info.cur_clock;
+	gpex_clock_update_time_in_state(previous_clock);
 
-	if (!is_up)
-		gpex_qos_set_from_clock(clock);
-
-	gpex_clock_update_time_in_state(prev_clock);
-	prev_clock = clock;
+	if (actual_clock > 0 && gpex_clock_get_table_idx(actual_clock) >= 0) {
+		if (!is_up || actual_clock != clock || ret)
+			gpex_qos_set_from_clock(actual_clock);
+	} else if (is_up) {
+		gpex_qos_set_from_clock(0);
+	}
 
 	return ret;
 }
@@ -295,9 +335,18 @@ static int gpex_clock_set_helper(int clock)
 int gpex_clock_init_time_in_state(void)
 {
 	int i;
-	int max_clk_idx = gpex_clock_get_table_idx(clk_info.gpu_max_clock);
-	int min_clk_idx = gpex_clock_get_table_idx(clk_info.gpu_min_clock);
+	int max_clk_idx, min_clk_idx;
 
+	if (!clk_info.table || clk_info.table_size <= 0)
+		return -EINVAL;
+
+	max_clk_idx = gpex_clock_get_table_idx(clk_info.gpu_max_clock);
+	min_clk_idx = gpex_clock_get_table_idx(clk_info.gpu_min_clock);
+	if (max_clk_idx < 0 || min_clk_idx < max_clk_idx ||
+	    gpex_clock_get_table_idx(clk_info.boot_clock) < 0)
+		return -EINVAL;
+
+	clk_info.prev_time_in_state_time = get_jiffies_64();
 	for (i = max_clk_idx; i <= min_clk_idx; i++) {
 		clk_info.table[i].time = 0;
 		clk_info.table[i].time_busy = 0;
@@ -337,7 +386,10 @@ static int gpu_check_target_clock(int clock)
  ******************************************************/
 int gpex_clock_init(struct device **dev)
 {
-	int i = 0;
+	int i, ret;
+
+	if (!dev || !*dev)
+		return -EINVAL;
 
 	mutex_init(&clk_info.clock_lock);
 	clk_info.kbdev = container_of(dev, struct kbase_device, dev);
@@ -349,27 +401,35 @@ int gpex_clock_init(struct device **dev)
 		clk_info.user_min_lock[i] = 0;
 	}
 
-	gpex_clock_update_config_data_from_dt();
-	gpex_clock_init_time_in_state();
+	ret = gpex_clock_update_config_data_from_dt();
+	if (ret)
+		goto err;
+	ret = gpex_clock_init_time_in_state();
+	if (ret)
+		goto err;
+
 	gpex_clock_sysfs_init(&clk_info);
-
 	gpex_utils_get_exynos_context()->clk_info = &clk_info;
-
-	/* TODO: return proper error when error */
 	return 0;
+
+err:
+	gpex_clock_term();
+	return ret;
 }
 
 void gpex_clock_term(void)
 {
-	/* TODO: reset other clk_info variables too */
-	clk_info.kbdev = NULL;
+	gpex_utils_get_exynos_context()->clk_info = NULL;
+	kfree(clk_info.table);
+	memset(&clk_info, 0, sizeof(clk_info));
 }
 
 int gpex_clock_get_table_idx(int clock)
 {
 	int i;
 
-	if (clock < clk_info.gpu_min_clock)
+	if (!clk_info.table || clk_info.table_size <= 0 || clock <= 0 ||
+	    clock < clk_info.gpu_min_clock)
 		return -1;
 
 	for (i = 0; i < clk_info.table_size; i++) {
@@ -390,19 +450,14 @@ int gpex_clock_set(int clk)
 	int ret = 0, target_clk = 0;
 	int prev_clk = 0;
 
-	if (!gpex_pm_get_status(true)) {
-		GPU_LOG(MALI_EXYNOS_INFO,
-			"%s: can't set clock and voltage in the power-off state!\n", __func__);
-		return -1;
-	}
+	if (!gpex_pm_get_status(true))
+		return -EHOSTDOWN;
 
 	mutex_lock(&clk_info.clock_lock);
 
 	if (!gpex_pm_get_power_status()) {
 		mutex_unlock(&clk_info.clock_lock);
-		GPU_LOG(MALI_EXYNOS_INFO, "%s: can't control clock and voltage in power off %d\n",
-			__func__, gpex_pm_get_power_status());
-		return 0;
+		return -EHOSTDOWN;
 	}
 
 	target_clk = gpu_check_target_clock(clk);
@@ -410,25 +465,20 @@ int gpex_clock_set(int clk)
 		mutex_unlock(&clk_info.clock_lock);
 		GPU_LOG(MALI_EXYNOS_ERROR, "%s: mismatch clock error (source %d, target %d)\n",
 			__func__, clk, target_clk);
-		return -1;
+		return -EINVAL;
 	}
 
 	gpex_pm_lock();
-
 	if (gpex_pm_get_status(false))
 		prev_clk = gpex_clock_get_clock_slow();
-
 	gpex_pm_unlock();
 
-	/* QOS is set here */
-	gpex_clock_set_helper(target_clk);
-
-	ret = gpex_dvfs_set_clock_callback();
+	ret = gpex_clock_set_helper(target_clk);
+	if (!ret)
+		ret = gpex_dvfs_set_clock_callback();
 
 	mutex_unlock(&clk_info.clock_lock);
-
-	GPU_LOG(MALI_EXYNOS_DEBUG, "clk[%d -> %d]\n", prev_clk, target_clk);
-
+	GPU_LOG(MALI_EXYNOS_DEBUG, "clk[%d -> %d] result=%d\n", prev_clk, target_clk, ret);
 	return ret;
 }
 
