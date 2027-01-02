@@ -76,6 +76,9 @@ jobs:
           grep -Fq 'clqos_table[row].mif_min = clock_table[row].mem_freq;' drivers/gpu/arm/exynos/backend/gpexbe_devicetree.c
           grep -Fq 'if (ret < level_num)' drivers/gpu/arm/exynos/backend/gpexbe_clock.c
           grep -Fq 'gpexbe_devicetree_get_int(gpu_dvfs_start_clock)' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'if (cal_freq == dt_clock_table[j].clock)' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'if (!clk_info.table[j].clock || !clk_info.table[j].voltage' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'gpex_debug_init(dev);' drivers/gpu/arm/exynos/frontend/gpex_platform.c
           grep -Fq 'if (max_clk_idx < 0 || min_clk_idx < max_clk_idx' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'ret = gpexbe_clock_set_rate(clk);' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'if (target_clock > clk_info.gpu_max_clock)' drivers/gpu/arm/exynos/frontend/gpex_clock.c
@@ -149,7 +152,7 @@ jobs:
           grep -Fq 'gpu_max_clock = <0x91ff0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'gpu_max_clock_limit = <0x91ff0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'gpu_temp_throttling = <0x91ff0 0x854d0 0x6f158 0x52850 0x3f7a0 0x3f7a0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
-          grep -Fq 'clk_info.gpu_max_clock = max_limit;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'clk_info.gpu_max_clock = clk_info.table[0].clock;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'clk_info.gpu_min_clock = clk_info.table[clk_info.table_size - 1].clock;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'REG("reclaim", S_IWUSR, proc_reclaim_operations)' fs/proc/base.c
           grep -Fq 'CONFIG_PROCESS_RECLAIM=y' arch/arm64/configs/duhan_defconfig

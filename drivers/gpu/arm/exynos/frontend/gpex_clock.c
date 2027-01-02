@@ -81,9 +81,8 @@ static int gpex_clock_update_config_data_from_dt(void)
 	dt_clock_item *dt_clock_table = gpexbe_devicetree_get_clock_table();
 	struct freq_volt *fv_array;
 	int asv_lv_num, ret, i, j;
-	int first = -1, last = -1;
 	int cal_max, requested_max, requested_min;
-	int boot_clock, max_limit = 0;
+	int boot_clock, max_limit;
 
 	requested_max = gpexbe_devicetree_get_int(gpu_max_clock);
 	requested_min = gpexbe_devicetree_get_int(gpu_min_clock);
@@ -120,6 +119,11 @@ static int gpex_clock_update_config_data_from_dt(void)
 		goto out_free_asv;
 	}
 
+	/*
+	 * Only create a selectable GPU level when CAL provides both its
+	 * frequency and ASV voltage. The Mali governor uses the original DT
+	 * row indices, so every advertised row must be backed by CAL.
+	 */
 	for (i = 0; i < asv_lv_num; i++) {
 		int cal_freq = fv_array[i].freq;
 		int cal_vol = fv_array[i].volt;
@@ -129,17 +133,23 @@ static int gpex_clock_update_config_data_from_dt(void)
 			continue;
 
 		for (j = 0; j < clk_info.table_size; j++) {
+			if (cal_freq == dt_clock_table[j].clock) {
+				clk_info.table[j].clock = cal_freq;
+				clk_info.table[j].voltage = cal_vol;
+				break;
+			}
+		}
+	}
+
+	kfree(fv_array);
+
+	for (j = 0; j < clk_info.table_size; j++) {
 		if (!clk_info.table[j].clock || !clk_info.table[j].voltage ||
 		    (j && clk_info.table[j - 1].clock <= clk_info.table[j].clock))
 			return -EINVAL;
 	}
 
-	/*
-	 * The DVFS governor consumes the original DT row ordering. Do not
-	 * silently shorten the hardware-backed range while leaving unsupported
-	 * top/bottom rows visible to the governor.
-	 */
-	clk_info.gpu_max_clock = max_limit;
+	clk_info.gpu_max_clock = clk_info.table[0].clock;
 	clk_info.gpu_min_clock = clk_info.table[clk_info.table_size - 1].clock;
 
 	max_limit = gpexbe_devicetree_get_int(gpu_max_clock_limit);
@@ -147,20 +157,19 @@ static int gpex_clock_update_config_data_from_dt(void)
 		max_limit = cal_max;
 	max_limit = min(max_limit, clk_info.gpu_max_clock);
 
-	/* A ceiling between OPPs is rounded down, never up. */
-	for (j = first; j <= last; j++) {
+	/* A ceiling between OPPs must be rounded down, never up. */
+	for (j = 0; j < clk_info.table_size; j++) {
 		if (clk_info.table[j].clock <= max_limit) {
 			max_limit = clk_info.table[j].clock;
 			break;
 		}
 	}
-	if (j > last || max_limit < clk_info.gpu_min_clock)
+	if (j >= clk_info.table_size || max_limit < clk_info.gpu_min_clock)
 		return -ERANGE;
 
 	clk_info.gpu_max_clock_limit = max_limit;
 	clk_info.boot_clock = boot_clock;
-	if (gpex_clock_get_table_idx(clk_info.boot_clock) < first ||
-	    gpex_clock_get_table_idx(clk_info.boot_clock) > last)
+	if (gpex_clock_get_table_idx(clk_info.boot_clock) < 0)
 		return -EINVAL;
 
 	for (j = 0; j < clk_info.table_size; j++)
@@ -279,7 +288,7 @@ static int gpex_clock_set_helper(int clock)
 	bool is_up;
 
 	if (gpex_ifpo_get_status() == IFPO_POWER_DOWN)
-		return -EHOSTDOWN;
+		return 0;
 
 	if (gpex_clock_get_table_idx(clock) < 0)
 		return -EINVAL;
@@ -441,7 +450,7 @@ int gpex_clock_set(int clk)
 
 	if (!gpex_pm_get_power_status()) {
 		mutex_unlock(&clk_info.clock_lock);
-		return -EHOSTDOWN;
+		return 0;
 	}
 
 	target_clk = gpu_check_target_clock(clk);
