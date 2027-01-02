@@ -55,8 +55,12 @@ jobs:
           busybox sh -n DS/kernelrestore/META-INF/com/google/android/update-binary
           test -s DS/kernelzip/duhan/tools/busybox
           grep -Fq 'CR_NAME=Q-Kernel' ds-build.sh
+          grep -Fq 'CR_LOCALVERSION=$CR_NAME' ds-build.sh
+          grep -Fq 'export LOCALVERSION=-$CR_LOCALVERSION' ds-build.sh
           grep -Fq 'DEFAULT_SELINUX=2' ds-build.sh
           grep -Fq 'androidboot.selinux=enforce' ds-build.sh
+          grep -Fq 'CONFIG_SECURITY_SELINUX=y' arch/arm64/configs/exynos9810_defconfig
+          grep -Fq 'CONFIG_DEFAULT_SECURITY="selinux"' arch/arm64/configs/exynos9810_defconfig
           grep -Fq 'CR_KSU_PIN=b933b1f728116a456fbebf27b6a8772a640cdf23' ds-build.sh
           test -f arch/arm64/configs/crownlte_defconfig
           test -f arch/arm64/configs/kor_defconfig
@@ -271,6 +275,9 @@ jobs:
           grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' .config
           grep -Fxq 'CONFIG_KSU=y' .config
           grep -Fxq 'CONFIG_KSU_MANUAL_HOOK=y' .config
+          grep -Fxq 'CONFIG_SECURITY_SELINUX=y' .config
+          grep -Fxq 'CONFIG_DEFAULT_SECURITY="selinux"' .config
+          ! grep -Fxq 'CONFIG_ALWAYS_PERMISSIVE=y' .config
           grep -Fxq 'CONFIG_PROCESS_RECLAIM=y' .config
           unzip -tq "$kernel_zip" >/dev/null
           unzip -p "$kernel_zip" duhan/N960N-kernel-full | cmp -s - arch/arm64/boot/Image
