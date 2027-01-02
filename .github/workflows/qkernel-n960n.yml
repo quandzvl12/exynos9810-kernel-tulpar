@@ -241,6 +241,7 @@ jobs:
           assert "headers_install INSTALL_HDR_PATH" not in script
           PY
           test -s drivers/battery_v2/sec_battery_sysfs.c
+          grep -Fq '$(if $(CONFIG_DEBUG_SECTION_MISMATCH),,-S)' scripts/Makefile.modpost
 
       - name: Fetch and patch WireGuard for Exynos9810
         run: |
@@ -259,7 +260,7 @@ jobs:
           curl -fL --retry 3 "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/mirror-goog-main-llvm-toolchain-source/clang-r639965.tar.gz" | tar -xz -C "$TOOLCHAIN"
           test -x "$TOOLCHAIN/bin/clang"
           test -d "$TOOLCHAIN/lib"
-          "$TOOLCHAIN/bin/clang" --version | head -1
+          "$TOOLCHAIN/bin/clang" --version
 
       - name: Build N960N enforcing with KernelSU-Next
         env:
@@ -272,7 +273,155 @@ jobs:
           CR_CLEAN: 'y'
           CR_MKZIP: 'y'
           CR_STANDALONE_ZIP: 'y'
-        run: bash ds-build.sh
+        run: |
+          build_log="$RUNNER_TEMP/qkernel-n960n-build.log"
+          if bash ds-build.sh > "$build_log" 2>&1; then
+            mkdir -p DS/Product
+            cp "$build_log" DS/Product/Q-Kernel-V2.1-N960N-build.log
+            echo "Build log captured to artifact; selected diagnostics:"
+            grep -E 'LLVM ERROR: IO failure|WARNING: modpost|section mismatch|kernel build finished|Q-Kernel N960N flashable ZIP created|Ready
+
+      - name: Validate N960N flashable kernel ZIP
+        shell: bash
+        run: |
+          shopt -s nullglob
+          zip_files=(DS/Product/Q-Kernel-V2.1-N960N-*-KSU.zip)
+          test "${#zip_files[@]}" -eq 1
+          kernel_zip="${zip_files[0]}"
+
+          test -s "$kernel_zip"
+          test -s .config
+          test -s arch/arm64/boot/Image
+          test -s arch/arm64/boot/dtb.img
+          # The 4.9 target intentionally builds KernelSU without the newer preinit runner.
+          grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' .config
+          grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' .config
+          grep -Fxq 'CONFIG_KSU=y' .config
+          grep -Fxq 'CONFIG_KSU_MANUAL_HOOK=y' .config
+          grep -Fxq 'CONFIG_SECURITY_SELINUX=y' .config
+          grep -Fxq 'CONFIG_DEFAULT_SECURITY="selinux"' .config
+          ! grep -Fxq 'CONFIG_ALWAYS_PERMISSIVE=y' .config
+          grep -Fxq 'CONFIG_PROCESS_RECLAIM=y' .config
+          grep -Fxq 'CONFIG_PROFILING=y' .config
+          unzip -tq "$kernel_zip" >/dev/null
+          unzip -p "$kernel_zip" duhan/N960N-kernel-full | cmp -s - arch/arm64/boot/Image
+          unzip -p "$kernel_zip" duhan/N960N-dtb-full | cmp -s - arch/arm64/boot/dtb.img
+          unzip -p "$kernel_zip" META-INF/com/google/android/update-binary > /tmp/qkernel-update-binary
+          bash -n /tmp/qkernel-update-binary
+          grep -Fq 'Q-Kernel-Backups' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq 'sha256sum' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq 'BOOT backup verification failed' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq '/data/media/0/Q-Kernel-Backups' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq 'Cannot uniquely identify the N960N BOOT block device' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq 'backup_size" != "$boot_size"' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq 'image_size" -gt "$boot_size"' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq '/data/media/0/Q-Kernel-Backups' DS/kernelrestore/META-INF/com/google/android/update-binary
+          test -s DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq 'Q-Kernel-Backups' DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq 'sha256sum' DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq 'Cannot uniquely identify the N960N BOOT block device' DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq 'candidate_size" = "$boot_size"' DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq '/data/media/0/Q-Kernel-Backups/' DS/kernelrestore/README.txt
+
+      - name: Build and validate N960N boot restore ZIP
+        shell: bash
+        run: |
+          restore_dir="$GITHUB_WORKSPACE/DS/kernelrestore"
+          restore_zip="$GITHUB_WORKSPACE/DS/Product/Q-Kernel-Restore-N960N.zip"
+          test -s DS/kernelzip/duhan/tools/busybox
+          mkdir -p "$restore_dir/tools" DS/Product
+          cp DS/kernelzip/duhan/tools/busybox "$restore_dir/tools/busybox"
+          chmod 755 "$restore_dir/tools/busybox"
+          test -s "$restore_dir/META-INF/com/google/android/update-binary"
+          bash -n "$restore_dir/META-INF/com/google/android/update-binary"
+          (cd "$restore_dir" && zip -qr "$restore_zip" .)
+          test -s "$restore_zip"
+          unzip -tq "$restore_zip" >/dev/null
+          unzip -p "$restore_zip" META-INF/com/google/android/update-binary > /tmp/qkernel-restore-binary
+          bash -n /tmp/qkernel-restore-binary
+          unzip -p "$restore_zip" tools/busybox | cmp -s - DS/kernelzip/duhan/tools/busybox
+          unzip -l "$restore_zip" | grep -Fq 'META-INF/com/google/android/update-binary'
+          unzip -l "$restore_zip" | grep -Fq 'tools/busybox'
+          grep -Fq 'N960N-boot-$stamp-$suffix.img' DS/kernelzip/META-INF/com/google/android/update-binary
+
+      - name: Collect detailed section mismatch diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLCHAIN="$GITHUB_WORKSPACE/../compiler/clang-24.0.1-r639965"
+          export PATH="$TOOLCHAIN/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export LLVM=1
+          report="DS/Product/Q-Kernel-V2.1-N960N-section-mismatch.txt"
+          set +e
+          make ARCH=arm64 CC=clang CONFIG_DEBUG_SECTION_MISMATCH=y vmlinux.o > "$report" 2>&1
+          report_status=$?
+          set -e
+          test -s "$report"
+          cat "$report"
+          if [ "$report_status" -ne 0 ]; then
+            echo "Detailed section mismatch analysis failed with status $report_status."
+            exit "$report_status"
+          fi
+
+      - name: Preserve build configuration and SHA256 manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          product="DS/Product"
+          kernel_zip=( "$product"/Q-Kernel-V2.1-N960N-*-KSU.zip )
+          restore_zip="$product/Q-Kernel-Restore-N960N.zip"
+          test "${#kernel_zip[@]}" -eq 1
+          test -s "${kernel_zip[0]}"
+          test -s "$restore_zip"
+          test -s .config
+          config_copy="$product/Q-Kernel-V2.1-N960N-build-config.txt"
+          manifest="$product/Q-Kernel-V2.1-N960N-build-manifest.txt"
+          cp .config "$config_copy"
+          {
+            echo "Q-Kernel N960N reproducibility manifest"
+            echo "device=SM-N960N Exynos9810 TULPAR"
+            echo "source_commit=$(git rev-parse HEAD)"
+            echo "kernelsu_next_commit=$(git -C KernelSU-Next rev-parse HEAD)"
+            echo "compiler=Google Clang 24.0.1 r639965"
+            echo "kernel_su_force_no_preinit=1"
+            echo "selinux=enforcing"
+            echo "input_booster=disabled"
+            echo
+            echo "[compiler version]"
+            "$GITHUB_WORKSPACE/../compiler/clang-24.0.1-r639965/bin/clang" --version
+            echo
+            echo "[sha256]"
+            sha256sum "${kernel_zip[0]}" "$restore_zip" \
+              arch/arm64/boot/Image arch/arm64/boot/dtb.img \
+              "$config_copy" "$product/Q-Kernel-V2.1-N960N-build.log" \
+              "$product/Q-Kernel-V2.1-N960N-section-mismatch.txt"
+          } > "$manifest"
+          cat "$manifest"
+
+      - name: Upload N960N flashable kernel ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Q-Kernel-TULPAR2.1-N960N-KernelZIP
+          path: |
+            DS/Product/*.zip
+            .config
+            arch/arm64/boot/Image
+            DS/Product/Q-Kernel-V2.1-N960N-build.log
+            DS/Product/Q-Kernel-V2.1-N960N-build-config.txt
+            DS/Product/Q-Kernel-V2.1-N960N-build-manifest.txt
+            DS/Product/Q-Kernel-V2.1-N960N-section-mismatch.txt
+            arch/arm64/boot/dtb.img
+          if-no-files-found: error
+          retention-days: 14
+ "$build_log" || true
+          else
+            build_status=$?
+            echo "Q-Kernel build failed; last 300 log lines:"
+            tail -n 300 "$build_log"
+            exit "$build_status"
+          fi
 
       - name: Validate N960N flashable kernel ZIP
         shell: bash
