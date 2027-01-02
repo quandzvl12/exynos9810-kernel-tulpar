@@ -42,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            bc bison build-essential cpio device-tree-compiler flex \
+            bc bison build-essential busybox cpio device-tree-compiler flex \
             libelf-dev libssl-dev lz4 python3 python3-pip zip unzip \
             zstd rsync
 
@@ -51,10 +51,9 @@ jobs:
           bash -n ds-build.sh
           bash -n DS/kernelzip/META-INF/com/google/android/update-binary
           bash -n DS/kernelrestore/META-INF/com/google/android/update-binary
+          busybox sh -n DS/kernelzip/META-INF/com/google/android/update-binary
+          busybox sh -n DS/kernelrestore/META-INF/com/google/android/update-binary
           test -s DS/kernelzip/duhan/tools/busybox
-          chmod 755 DS/kernelzip/duhan/tools/busybox
-          DS/kernelzip/duhan/tools/busybox sh -n DS/kernelzip/META-INF/com/google/android/update-binary
-          DS/kernelzip/duhan/tools/busybox sh -n DS/kernelrestore/META-INF/com/google/android/update-binary
           grep -Fq 'CR_NAME=Q-Kernel' ds-build.sh
           grep -Fq 'DEFAULT_SELINUX=2' ds-build.sh
           grep -Fq 'androidboot.selinux=enforce' ds-build.sh
