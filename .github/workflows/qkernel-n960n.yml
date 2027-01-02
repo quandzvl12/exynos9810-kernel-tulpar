@@ -78,6 +78,7 @@ jobs:
           grep -Fq 'gpexbe_devicetree_get_int(gpu_dvfs_start_clock)' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'if (max_clk_idx < 0 || min_clk_idx < max_clk_idx' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'ret = gpexbe_clock_set_rate(clk);' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'if (target_clock > clk_info.gpu_max_clock)' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'if (!qos_table)' drivers/gpu/arm/exynos/frontend/gpex_qos.c
           grep -Fq 'if (!clqos_table)' drivers/gpu/arm/exynos/frontend/gpex_qos.c
           grep -Fq 'ret = gpex_dvfs_context_init(dev);' drivers/gpu/arm/exynos/frontend/gpex_dvfs.c
