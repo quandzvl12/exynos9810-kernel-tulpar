@@ -468,7 +468,7 @@ static int exynos_cpufreq_target(struct cpufreq_policy *policy,
 	if (pm_qos_max >= 0)
 		policy_max = min(policy_max, (unsigned int)pm_qos_max);
 	if (policy_min > policy_max) {
-		pr_warn_ratelimited("domain%d: invalid CPUFreq/QoS interval min=%u max=%u kHz\\n",
+		pr_warn_ratelimited("domain%d: invalid CPUFreq/QoS interval min=%u max=%u kHz\n",
 				domain->id, policy_min, policy_max);
 		return -ERANGE;
 	}
@@ -1583,7 +1583,7 @@ static __init void __free_domain(struct exynos_cpufreq_domain *domain)
 			ret = unregister_exynos_dm_constraint_table(domain->dm_type,
 								   &dm->c);
 			if (ret)
-				pr_err("domain%d: failed to detach DVFS constraint: %d\\n",
+				pr_err("domain%d: failed to detach DVFS constraint: %d\n",
 				       domain->id, ret);
 		}
 		list_del(&dm->list);
