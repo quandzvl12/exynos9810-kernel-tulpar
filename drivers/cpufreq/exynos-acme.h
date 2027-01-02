@@ -50,6 +50,7 @@ struct exynos_cpufreq_domain {
 	unsigned int			base_max_freq;
 	unsigned int			base_min_freq;
 	unsigned int			requested_min_freq;
+	unsigned int			capacity_ref_freq;
 #ifdef CONFIG_SEC_PM
 	unsigned int			max_usable_freq;
 	unsigned int			min_usable_freq;

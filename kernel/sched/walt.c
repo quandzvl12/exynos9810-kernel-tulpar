@@ -977,7 +977,8 @@ static int cpufreq_notifier_policy(struct notifier_block *nb,
 	max_possible_freq = max(max_possible_freq, policy->cpuinfo.max_freq);
 	if (min_max_freq == 1)
 		min_max_freq = UINT_MAX;
-	min_max_freq = min(min_max_freq, policy->cpuinfo.max_freq);
+	min_max_freq = min(min_max_freq,
+			   cpufreq_capacity_ref_freq(&policy->cpuinfo));
 	BUG_ON(!min_max_freq);
 	BUG_ON(!policy->max);
 

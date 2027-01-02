@@ -61,6 +61,13 @@ jobs:
           grep -Fq '__SYSCALL(__NR_close_range, sys_close_range)' include/uapi/asm-generic/unistd.h
           grep -Fq '__SYSCALL(__NR_close_range, sys_close_range)' arch/arm64/include/asm/unistd32.h
           grep -Fq 'CONFIG_PROFILING=y' arch/arm64/configs/duhan_defconfig
+          grep -Fq 'capacity_ref_freq;' drivers/cpufreq/exynos-acme.h
+          grep -Fq 'cpufreq_capacity_ref_freq' include/linux/cpufreq.h
+          grep -Fq 'cpufreq_capacity_ref_freq(cpuinfo)' drivers/cpufreq/cpufreq.c
+          grep -Fq 'cpufreq_capacity_ref_freq(&policy->cpuinfo)' kernel/sched/walt.c
+          grep -Fq 'cpufreq_scale_max_freq_capacity(cpu)' arch/arm64/kernel/topology.c
+          grep -Fq 'policy->cpuinfo.capacity_ref_freq = domain->capacity_ref_freq;' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'cadenza,capacity-ref-khz' drivers/cpufreq/exynos-acme.c
           grep -Fq 'static bool unlock_freqs_switch;' drivers/cpufreq/exynos-ufc.c
           grep -Fq 'kstrtobool(buf, &unlock)' drivers/cpufreq/exynos-ufc.c
           grep -Fq '__ATTR(unlock_freqs, 0644' drivers/cpufreq/exynos-ufc.c

@@ -353,6 +353,7 @@ static int exynos_cpufreq_driver_init(struct cpufreq_policy *policy)
 	}
 
 	policy->cur = get_freq(domain);
+	policy->cpuinfo.capacity_ref_freq = domain->capacity_ref_freq;
 	policy->cpuinfo.transition_latency = TRANSITION_LATENCY;
 	cpumask_copy(policy->cpus, &domain->cpus);
 

@@ -55,7 +55,16 @@ struct cpufreq_cpuinfo {
 
 	/* in 10^(-9) s = nanoseconds */
 	unsigned int		transition_latency;
+
+	/* Optional fixed reference for scheduler capacity accounting. */
+	unsigned int		capacity_ref_freq;
 };
+
+static inline unsigned int
+cpufreq_capacity_ref_freq(const struct cpufreq_cpuinfo *info)
+{
+	return info->capacity_ref_freq ?: info->max_freq;
+}
 
 struct cpufreq_user_policy {
 	unsigned int		min;    /* in kHz */
