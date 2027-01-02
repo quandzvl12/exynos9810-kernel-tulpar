@@ -1278,15 +1278,46 @@ static __init int init_pm_qos(struct exynos_cpufreq_domain *domain,
 	if (ret)
 		return ret;
 
+	/*
+	 * PM QoS notifier registration indexes pm_qos_array directly.
+	 * Validate the SoC's fixed Little/Big class pairing before registering
+	 * either notifier, so malformed DT data cannot index outside the array
+	 * or silently attach CPUFreq to an unrelated QoS class.
+	 */
+	if (domain->id == 0) {
+		if (domain->pm_qos_min_class != PM_QOS_CLUSTER0_FREQ_MIN ||
+		    domain->pm_qos_max_class != PM_QOS_CLUSTER0_FREQ_MAX)
+			return -EINVAL;
+	} else if (domain->id == 1) {
+		if (domain->pm_qos_min_class != PM_QOS_CLUSTER1_FREQ_MIN ||
+		    domain->pm_qos_max_class != PM_QOS_CLUSTER1_FREQ_MAX)
+			return -EINVAL;
+	} else {
+		return -EINVAL;
+	}
+
 	domain->pm_qos_min_notifier.notifier_call = exynos_cpufreq_pm_qos_callback;
 	domain->pm_qos_min_notifier.priority = INT_MAX;
 	domain->pm_qos_max_notifier.notifier_call = exynos_cpufreq_pm_qos_callback;
 	domain->pm_qos_max_notifier.priority = INT_MAX;
 
-	pm_qos_add_notifier(domain->pm_qos_min_class,
-				&domain->pm_qos_min_notifier);
-	pm_qos_add_notifier(domain->pm_qos_max_class,
-				&domain->pm_qos_max_notifier);
+	ret = pm_qos_add_notifier(domain->pm_qos_min_class,
+				  &domain->pm_qos_min_notifier);
+	if (ret) {
+		pr_err("domain%u: failed to register minimum PM QoS notifier: %d\\n",
+		       domain->id, ret);
+		return ret;
+	}
+
+	ret = pm_qos_add_notifier(domain->pm_qos_max_class,
+				  &domain->pm_qos_max_notifier);
+	if (ret) {
+		pr_err("domain%u: failed to register maximum PM QoS notifier: %d\\n",
+		       domain->id, ret);
+		pm_qos_remove_notifier(domain->pm_qos_min_class,
+				       &domain->pm_qos_min_notifier);
+		return ret;
+	}
 
 	pm_qos_add_request(&domain->min_qos_req,
 			domain->pm_qos_min_class, domain->min_freq);
@@ -1618,7 +1649,12 @@ static __init int init_domain(struct exynos_cpufreq_domain *domain,
 	domain->boot_freq = cal_dfs_get_boot_freq(domain->cal_id);
 	domain->resume_freq = cal_dfs_get_resume_freq(domain->cal_id);
 
-	ufc_domain_init(domain);
+	ret = ufc_domain_init(domain);
+	if (ret) {
+		pr_err("domain%u: failed to initialize UFC tables: %d\\n",
+		       domain->id, ret);
+		return ret;
+	}
 
 	ret = init_table(domain);
 	if (ret)
@@ -1684,6 +1720,7 @@ static __init int early_init_domain(struct exynos_cpufreq_domain *domain,
 static __init void __free_domain(struct exynos_cpufreq_domain *domain)
 {
 	struct exynos_cpufreq_dm *dm;
+	struct exynos_ufc *ufc;
 
 	while (!list_empty(&domain->dm_list)) {
 		int ret = 0;
@@ -1705,6 +1742,14 @@ static __init void __free_domain(struct exynos_cpufreq_domain *domain)
 		list_del(&dm->list);
 		kfree(dm->c.freq_table);
 		kfree(dm);
+	}
+
+	/* Release partially initialized UFC tables on any domain init failure. */
+	while (!list_empty(&domain->ufc_list)) {
+		ufc = list_last_entry(&domain->ufc_list, struct exynos_ufc, list);
+		list_del(&ufc->list);
+		kfree(ufc->info.freq_table);
+		kfree(ufc);
 	}
 
 	kfree(domain->freq_table);
