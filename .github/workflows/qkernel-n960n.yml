@@ -119,6 +119,13 @@ jobs:
           grep -Fq 'kobject_put(kobj);' drivers/soc/samsung/cal-if/fvmap.c
           grep -Fq 'fvmap_rate_span_valid' drivers/soc/samsung/cal-if/fvmap.c
           grep -Fq 'domain->requested_min_freq' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'PM_QOS_CLUSTER0_FREQ_MIN' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'PM_QOS_CLUSTER1_FREQ_MIN' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'ret = pm_qos_add_notifier(domain->pm_qos_min_class' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'ret = pm_qos_add_notifier(domain->pm_qos_max_class' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'pm_qos_remove_notifier(domain->pm_qos_min_class' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'ret = ufc_domain_init(domain);' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'kfree(ufc->info.freq_table);' drivers/cpufreq/exynos-acme.c
           grep -Fq 'unsigned int current_domain_id = domain_id++;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'valid_domains++;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'domain->base_min_freq' drivers/cpufreq/exynos-acme.c
@@ -350,9 +357,19 @@ jobs:
           set -euo pipefail
           TOOLCHAIN="$GITHUB_WORKSPACE/../compiler/clang-24.0.1-r639965"
           export PATH="$TOOLCHAIN/bin:$PATH"
+          export CC="$TOOLCHAIN/bin/clang"
+          export REAL_CC="$TOOLCHAIN/bin/clang"
+          export LD="$TOOLCHAIN/bin/ld.lld"
+          export AR="$TOOLCHAIN/bin/llvm-ar"
+          export NM="$TOOLCHAIN/bin/llvm-nm"
+          export OBJCOPY="$TOOLCHAIN/bin/llvm-objcopy"
+          export OBJDUMP="$TOOLCHAIN/bin/llvm-objdump"
+          export READELF="$TOOLCHAIN/bin/llvm-readelf"
+          export STRIP="$TOOLCHAIN/bin/llvm-strip"
           export ARCH=arm64
           export SUBARCH=arm64
           export LLVM=1
+          export KALLSYMS_EXTRA_PASS=1
           report="DS/Product/Q-Kernel-V2.1-N960N-section-mismatch.txt"
           set +e
           make ARCH=arm64 CC=clang CONFIG_DEBUG_SECTION_MISMATCH=y vmlinux.o > "$report" 2>&1
