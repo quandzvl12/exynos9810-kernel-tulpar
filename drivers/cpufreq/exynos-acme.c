@@ -294,9 +294,19 @@ static int scale(struct exynos_cpufreq_domain *domain,
 	if (ret)
 		goto fail_scale;
 
-	/* Keep software state aligned with the frequency CAL reports after clamping. */
-	if (scaled_freq)
+	/*
+	 * CAL may report a clamped OPP after the request. Publish that measured
+	 * frequency to CPUFreq as well as to the driver's cached state; WALT
+	 * consumes freqs->new from the POSTCHANGE notifier.
+	 */
+	if (scaled_freq) {
 		*scaled_freq = get_freq(domain);
+		if (*scaled_freq && *scaled_freq != target_freq) {
+			pr_warn_ratelimited("domain%d: requested %u kHz, CAL reports %u kHz\n",
+				domain->id, target_freq, *scaled_freq);
+			freqs.new = *scaled_freq;
+		}
+	}
 
 fail_scale:
 	/* In scaling failure case, logs -1 to exynos snapshot */
