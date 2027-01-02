@@ -437,10 +437,12 @@ jobs:
             echo "Detailed section mismatch analysis failed with status $report_status."
             exit "$report_status"
           fi
-          if ! grep -Fq 'Section mismatch in reference' "$report"; then
-            echo "Verbose modpost did not emit the expected per-reference diagnostics."
+          grep -Fq 'scripts/mod/modpost' "$report" || {
+            echo "Verbose modpost did not execute."
             exit 1
-          fi
+          }
+          # Zero section mismatches is a valid, preferred result.
+          grep -F 'Section mismatch in reference' "$report" || true
 
       - name: Preserve build configuration and SHA256 manifest
         shell: bash
