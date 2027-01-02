@@ -339,6 +339,12 @@ static int gpu_check_target_clock(int clock)
 	if (gpex_clock_get_table_idx(target_clock) < 0)
 		return -1;
 
+	/* Enforce the CAL-backed ceiling for every caller, including direct
+	 * clock requests when the DVFS governor is disabled.
+	 */
+	if (target_clock > clk_info.gpu_max_clock)
+		target_clock = clk_info.gpu_max_clock;
+
 	if (!gpex_dvfs_get_status())
 		return target_clock;
 
@@ -352,8 +358,9 @@ static int gpu_check_target_clock(int clock)
 	if ((clk_info.max_lock > 0) && (target_clock > clk_info.max_lock))
 		target_clock = clk_info.max_lock;
 
-	/* TODO: I don't think this required as it is set in gpex_dvfs_set_clock_callback */
-	//gpex_dvfs_set_step(gpex_clock_get_table_idx(target_clock));
+	/* A lock must never raise the request above the firmware/DTS ceiling. */
+	if (target_clock > clk_info.gpu_max_clock)
+		target_clock = clk_info.gpu_max_clock;
 
 	return target_clock;
 }
