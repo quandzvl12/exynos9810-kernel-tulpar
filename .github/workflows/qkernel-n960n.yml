@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - qkernel-n960n-2.0-port
+      - work/qkernel-tulpar-p1-p4
     paths:
       - '.github/workflows/qkernel-n960n.yml'
       - 'ds-build.sh'
@@ -23,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: qkernel-n960n-tulpar-v2
+  group: qkernel-n960n-tulpar-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -48,6 +49,8 @@ jobs:
       - name: Validate source and build script
         run: |
           bash -n ds-build.sh
+          bash -n DS/kernelzip/META-INF/com/google/android/update-binary
+          bash -n DS/kernelrestore/META-INF/com/google/android/update-binary
           test -f arch/arm64/configs/crownlte_defconfig
           test -f arch/arm64/configs/kor_defconfig
           test -f arch/arm64/configs/duhan_defconfig
