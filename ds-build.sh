@@ -56,10 +56,10 @@ CR_DATE=$(date +%d.%m.%Y)
 # General init
 export KSU_MANUAL_HOOK=y
 export CONFIG_KSU_MANUAL_HOOK=y
-# KernelSU-Next: legacy branch pinned to b933b1f7 (v3.4.2 + Linux 4.9 backports)
-CR_KSU_PIN=b933b1f728116a456fbebf27b6a8772a640cdf23
+# KernelSU-Next: Duhan V2.1 legacy pin aff55cb1 (v3.4.2, UAPI 7)
+CR_KSU_PIN=aff55cb161b41be6668079b32db9b8609c7640fa
 CR_KSU_TAG=v3.4.2
-CR_KSU_PATCH=$CR_DIR/patches/kernelsu-next-v3.4.2-exynos9810.patch
+CR_KSU_PATCH=$CR_DIR/patches/kernelsu-next-legacy-aff55cb1-exynos9810.patch
 export KSU_VERSION_TAG_OVERRIDE=$CR_KSU_TAG
 export KSU_VERSION_OVERRIDE=33355
 export ANDROID_MAJOR_VERSION=$CR_ANDROID
