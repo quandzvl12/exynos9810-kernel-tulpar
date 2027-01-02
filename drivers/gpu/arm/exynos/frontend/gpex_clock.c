@@ -129,41 +129,18 @@ static int gpex_clock_update_config_data_from_dt(void)
 			continue;
 
 		for (j = 0; j < clk_info.table_size; j++) {
-			if (cal_freq == dt_clock_table[j].clock) {
-				clk_info.table[j].clock = cal_freq;
-				clk_info.table[j].voltage = cal_vol;
-				break;
-			}
-		}
-	}
-
-	kfree(fv_array);
-
-	/*
-	 * CAL/ASV owns the usable OPPs. Keep only the contiguous DT range
-	 * backed by real CAL frequencies and voltages; the governor must
-	 * never step through a missing row.
-	 */
-	for (j = 0; j < clk_info.table_size; j++) {
-		if (!clk_info.table[j].clock)
-			continue;
-		if (first < 0)
-			first = j;
-		last = j;
-	}
-
-	if (first < 0 || last < first)
-		return -EINVAL;
-
-	for (j = first; j <= last; j++) {
 		if (!clk_info.table[j].clock || !clk_info.table[j].voltage ||
-		    (j > first &&
-		     clk_info.table[j - 1].clock <= clk_info.table[j].clock))
+		    (j && clk_info.table[j - 1].clock <= clk_info.table[j].clock))
 			return -EINVAL;
 	}
 
-	clk_info.gpu_max_clock = clk_info.table[first].clock;
-	clk_info.gpu_min_clock = clk_info.table[last].clock;
+	/*
+	 * The DVFS governor consumes the original DT row ordering. Do not
+	 * silently shorten the hardware-backed range while leaving unsupported
+	 * top/bottom rows visible to the governor.
+	 */
+	clk_info.gpu_max_clock = max_limit;
+	clk_info.gpu_min_clock = clk_info.table[clk_info.table_size - 1].clock;
 
 	max_limit = gpexbe_devicetree_get_int(gpu_max_clock_limit);
 	if (max_limit <= 0 || max_limit > cal_max)
@@ -474,8 +451,17 @@ int gpex_clock_set(int clk)
 	gpex_pm_unlock();
 
 	ret = gpex_clock_set_helper(target_clk);
-	if (!ret)
-		ret = gpex_dvfs_set_clock_callback();
+	/*
+	 * CAL can reject a request while leaving the previous OPP active.
+	 * Keep the governor index synchronized with the clock we actually
+	 * have, but preserve the original CAL error for the caller.
+	 */
+	if (gpex_clock_get_table_idx(gpex_clock_get_cur_clock()) >= 0) {
+		int sync_ret = gpex_dvfs_set_clock_callback();
+
+		if (!ret)
+			ret = sync_ret;
+	}
 
 	mutex_unlock(&clk_info.clock_lock);
 	GPU_LOG(MALI_EXYNOS_DEBUG, "clk[%d -> %d] result=%d\n", prev_clk, target_clk, ret);

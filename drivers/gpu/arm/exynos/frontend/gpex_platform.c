@@ -60,7 +60,7 @@ int gpex_platform_init(struct device **dev)
 		return ret;
 
 	gpex_utils_init(dev);
-	gpex_debug_init();
+	gpex_debug_init(dev);
 	gpexbe_utilization_init(dev);
 	gpex_clboost_init();
 	gpex_gts_init(dev);
@@ -130,6 +130,42 @@ err_early:
 }
 
 void gpex_platform_term(void)
+{
+	/* Stop the self-rearming DVFS worker before tearing down its dependencies. */
+	gpex_dvfs_term();
+	runtime_test_runner_term();
+	gpexbe_notifier_term();
+
+	gpexbe_mem_usage_term();
+	gpexwa_ehmp_term();
+	gpexwa_interactive_boost_term();
+
+	gpex_tsg_term();
+	gpex_cmar_sched_term();
+	gpexbe_smc_term();
+	gpex_ifpo_term();
+
+	gpex_pm_term();
+	gpexbe_pm_term();
+
+	gpex_qos_term();
+	gpexbe_qos_term();
+	gpexbe_bts_term();
+
+	gpex_clock_term();
+	gpexbe_clock_term();
+
+	gpexbe_llc_coherency_term();
+	gpex_thermal_term();
+
+	gpexbe_debug_term();
+	gpex_gts_term();
+
+	gpex_clboost_term();
+	gpexbe_utilization_term();
+	gpex_utils_term();
+}
+
 {
 	runtime_test_runner_term();
 	gpexbe_notifier_term();
