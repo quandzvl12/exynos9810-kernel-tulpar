@@ -243,6 +243,8 @@ jobs:
           test -s drivers/battery_v2/sec_battery_sysfs.c
           grep -Fq 'grep "clang version" >/dev/null && echo clang' scripts/Kbuild.include
           ! grep -Fq 'grep -q "clang version"' scripts/Kbuild.include
+          ! grep -Fq 'grep -q __ksymtab' scripts/Makefile.build
+          test "$(grep -Fc '| grep __ksymtab >/dev/null' scripts/Makefile.build)" -eq 4
           grep -Fq 'PM_QOS_CLUSTER0_FREQ_MIN' drivers/cpufreq/exynos-acme.c
           grep -Fq 'PM_QOS_CLUSTER1_FREQ_MIN' drivers/cpufreq/exynos-acme.c
           grep -Fq 'ret = pm_qos_add_notifier(domain->pm_qos_min_class' drivers/cpufreq/exynos-acme.c
@@ -378,7 +380,10 @@ jobs:
           export KSU_FORCE_NO_PREINIT=1
           report="DS/Product/Q-Kernel-V2.1-N960N-section-mismatch.txt"
           set +e
-          make ARCH=arm64 CC=clang CONFIG_DEBUG_SECTION_MISMATCH=y vmlinux.o > "$report" 2>&1
+          make -f scripts/Makefile.modpost \
+            srctree=. objtree=. ARCH=arm64 CC=clang \
+            CONFIG_DEBUG_SECTION_MISMATCH=y \
+            vmlinux.o > "$report" 2>&1
           report_status=$?
           set -e
           test -s "$report"
@@ -386,6 +391,10 @@ jobs:
           if [ "$report_status" -ne 0 ]; then
             echo "Detailed section mismatch analysis failed with status $report_status."
             exit "$report_status"
+          fi
+          if ! grep -Fq 'Section mismatch in reference' "$report"; then
+            echo "Verbose modpost did not emit the expected per-reference diagnostics."
+            exit 1
           fi
 
       - name: Preserve build configuration and SHA256 manifest
