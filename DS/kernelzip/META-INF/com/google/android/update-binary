@@ -163,7 +163,7 @@ get_file_size() {
             rm -f "$backup_file"
             rm -rf /tmp/duhan
             exit 1
-        }
+        fi
 
         set -- $($bb sha256sum "$boot" 2>/dev/null)
         source_sha="$1"
