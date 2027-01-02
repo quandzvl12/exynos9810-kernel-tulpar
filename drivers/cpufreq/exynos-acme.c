@@ -1438,6 +1438,28 @@ static int init_constraint_table_dt(struct exynos_cpufreq_domain *domain,
 	return 0;
 }
 
+/*
+ * DVFS Manager constraint tables use CPU OPP rows as their master indices.
+ * Compact to OPPs admitted by CAL/FVMAP/PM-OPP so a rejected row cannot
+ * inject an empty MIF constraint or distort MIN/MAX lookup.
+ */
+static unsigned int exynos_cpufreq_compact_dm_table(
+		struct exynos_dm_freq *rows,
+		const struct cpufreq_frequency_table *freq_table,
+		unsigned int size)
+{
+	unsigned int i, count = 0;
+
+	for (i = 0; i < size; i++) {
+		if (freq_table[i].frequency == CPUFREQ_ENTRY_INVALID)
+			continue;
+
+		rows[count++] = rows[i];
+	}
+
+	return count;
+}
+
 static int init_dm(struct exynos_cpufreq_domain *domain,
 				struct device_node *dn)
 {
@@ -1486,7 +1508,8 @@ static int init_dm(struct exynos_cpufreq_domain *domain,
 		if (ret)
 			goto fail;
 
-		dm->c.table_length = domain->table_size;
+		dm->c.table_length = exynos_cpufreq_compact_dm_table(
+			dm->c.freq_table, domain->freq_table, domain->table_size);
 		ret = register_exynos_dm_constraint_table(domain->dm_type, &dm->c);
 		if (ret)
 			goto fail;

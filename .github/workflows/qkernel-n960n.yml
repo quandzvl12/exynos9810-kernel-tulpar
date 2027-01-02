@@ -251,6 +251,9 @@ jobs:
           grep -Fq 'ret = pm_qos_add_notifier(domain->pm_qos_max_class' drivers/cpufreq/exynos-acme.c
           grep -Fq 'pm_qos_remove_notifier(domain->pm_qos_min_class' drivers/cpufreq/exynos-acme.c
           grep -Fq 'ret = ufc_domain_init(domain);' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'static unsigned int exynos_cpufreq_compact_dm_table' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'dm->c.table_length = exynos_cpufreq_compact_dm_table(' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'rows[count++] = rows[i];' drivers/cpufreq/exynos-acme.c
           grep -Fq 'kfree(ufc->info.freq_table);' drivers/cpufreq/exynos-acme.c
 
       - name: Fetch and patch WireGuard for Exynos9810
