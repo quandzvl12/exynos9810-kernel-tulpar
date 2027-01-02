@@ -255,6 +255,10 @@ jobs:
           grep -Fq 'min_qos_notifier_registered' drivers/cpufreq/exynos-acme.h
           grep -Fq 'max_qos_request_added' drivers/cpufreq/exynos-acme.h
           grep -Fq 'dev_pm_opp_remove(domain->opp_dev' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'registered_opp_capacity = domain->table_size * 3' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'domain_id != 2 || valid_domains != 2' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'static void free_all_domains(void)' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'unregister_exynos_dm_freq_scaler(domain->dm_type);' drivers/cpufreq/exynos-acme.c
           test "$(grep -Fc 'exynos_cpufreq_add_opp(domain, dev' drivers/cpufreq/exynos-acme.c)" -eq 3
           grep -Fq 'static unsigned int exynos_cpufreq_compact_dm_table' drivers/cpufreq/exynos-acme.c
           grep -Fq 'dm->c.table_length = exynos_cpufreq_compact_dm_table(' drivers/cpufreq/exynos-acme.c

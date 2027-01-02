@@ -925,19 +925,18 @@ static int exynos_cpufreq_add_opp(struct exynos_cpufreq_domain *domain,
 	if (!dev || !domain->registered_opp_freqs)
 		return -ENODEV;
 
-	ret = dev_pm_opp_add(dev, (unsigned long)rate * 1000UL, voltage);
-	if (ret)
-		return ret;
-
+	/* Do not add or later remove an OPP already owned by this domain. */
 	for (i = 0; i < domain->registered_opp_count; i++) {
 		if (domain->registered_opp_freqs[i] == rate)
 			return 0;
 	}
 
-	if (domain->registered_opp_count >= domain->table_size) {
-		dev_pm_opp_remove(dev, (unsigned long)rate * 1000UL);
+	if (domain->registered_opp_count >= domain->registered_opp_capacity)
 		return -ENOSPC;
-	}
+
+	ret = dev_pm_opp_add(dev, (unsigned long)rate * 1000UL, voltage);
+	if (ret)
+		return ret;
 
 	domain->opp_dev = dev;
 	domain->registered_opp_freqs[domain->registered_opp_count++] = rate;
@@ -1856,12 +1855,25 @@ static __init void __free_domain(struct exynos_cpufreq_domain *domain)
 
 static __init void free_domain(struct exynos_cpufreq_domain *domain)
 {
+	/* Detach the scaler before releasing OPPs or domain-owned state. */
+	if (domain->dm_registered) {
+		unregister_exynos_dm_freq_scaler(domain->dm_type);
+		domain->dm_registered = false;
+	}
+
 	exynos_cpufreq_release_domain_resources(domain);
 	list_del(&domain->list);
-	if (domain->dm_registered)
-		unregister_exynos_dm_freq_scaler(domain->dm_type);
-
 	__free_domain(domain);
+}
+
+static void free_all_domains(void)
+{
+	while (!list_empty(&domains)) {
+		struct exynos_cpufreq_domain *domain =
+			list_first_entry(&domains, struct exynos_cpufreq_domain, list);
+
+		free_domain(domain);
+	}
 }
 
 static __init struct exynos_cpufreq_domain *alloc_domain(struct device_node *dn)
@@ -1892,9 +1904,16 @@ static __init struct exynos_cpufreq_domain *alloc_domain(struct device_node *dn)
 		goto free;
 	if (!domain->table_size)
 		goto free;
-	domain->registered_opp_freqs = kcalloc(domain->table_size,
-						 sizeof(*domain->registered_opp_freqs),
-						 GFP_KERNEL);
+	/*
+	 * The CAL table can contribute table_size OPPs, and each optional
+	 * low/high allowlist is independently bounded by table_size.
+	 */
+	if (domain->table_size > (~0U / 3))
+		goto free;
+	domain->registered_opp_capacity = domain->table_size * 3;
+	domain->registered_opp_freqs = kcalloc(
+			domain->registered_opp_capacity,
+			sizeof(*domain->registered_opp_freqs), GFP_KERNEL);
 	if (!domain->registered_opp_freqs)
 		goto free;
 
@@ -1972,19 +1991,22 @@ static int __init exynos_cpufreq_init(void)
 		valid_domains++;
 	}
 
-	if (!domain_id) {
-		pr_err("Can't find device type cpufreq-domain\n");
-		return -ENODATA;
-	}
-
-	if (!valid_domains) {
-		pr_err("No cpufreq domains initialized successfully\n");
+	/*
+	 * Exynos9810 requires exactly two domains: Little (0) and Big (1).
+	 * UFC and PM QoS code use first_domain()/last_domain() as those
+	 * fixed endpoints, so a partial topology must never be published.
+	 */
+	if (domain_id != 2 || valid_domains != 2) {
+		pr_err("Invalid cpufreq topology: found %u domains, initialized %u; expected 2\n",
+		       domain_id, valid_domains);
+		free_all_domains();
 		return -ENODATA;
 	}
 
 	ret = cpufreq_register_driver(&exynos_driver);
 	if (ret) {
-		pr_err("failed to register cpufreq driver\n");
+		pr_err("failed to register cpufreq driver: %d\n", ret);
+		free_all_domains();
 		return ret;
 	}
 

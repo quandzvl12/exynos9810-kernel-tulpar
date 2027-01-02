@@ -72,6 +72,7 @@ struct exynos_cpufreq_domain {
 	struct device			*opp_dev;
 	unsigned int			*registered_opp_freqs;
 	unsigned int			registered_opp_count;
+	unsigned int			registered_opp_capacity;
 	struct pm_qos_request		user_min_qos_req;
 	struct pm_qos_request		user_max_qos_req;
 	struct pm_qos_request		user_min_qos_wo_boost_req;
