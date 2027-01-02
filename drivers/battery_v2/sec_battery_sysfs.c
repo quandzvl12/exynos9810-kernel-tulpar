@@ -181,6 +181,7 @@ static struct device_attribute sec_battery_attrs[] = {
 	SEC_BATTERY_ATTR(ext_event),
 	SEC_BATTERY_ATTR(batt_full_capacity),
 	SEC_BATTERY_ATTR(pass_through),
+	{ .attr = { .name = "pass_through_active", .mode = 0444 }, .show = sec_bat_show_attrs, .store = NULL },
 	{ .attr = { .name = "lrp", .mode = 0444 }, .show = sec_bat_show_attrs, .store = NULL },
 };
 
@@ -1177,6 +1178,10 @@ ssize_t sec_bat_show_attrs(struct device *dev,
 	case PASS_THROUGH:
 		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
 			READ_ONCE(battery->pass_through));
+		break;
+	case PASS_THROUGH_ACTIVE:
+		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
+			READ_ONCE(battery->pass_through_active));
 		break;
 	case LRP:
 		i += scnprintf(buf + i, PAGE_SIZE - i, "0\n");
