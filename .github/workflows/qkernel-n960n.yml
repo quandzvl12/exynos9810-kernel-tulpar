@@ -77,7 +77,7 @@ jobs:
           grep -Fq 'static bool unlock_freqs_switch;' drivers/cpufreq/exynos-ufc.c
           grep -Fq 'kstrtobool(buf, &unlock)' drivers/cpufreq/exynos-ufc.c
           grep -Fq '__ATTR(unlock_freqs, 0644' drivers/cpufreq/exynos-ufc.c
-          grep -Fq 'len += sprintf(buf + len, "%lu %u\\n",' drivers/devfreq/devfreq.c
+          grep -Fq 'len += sprintf(buf + len, "%lu %u\n",' drivers/devfreq/devfreq.c
           grep -Fq 'CR_LOCALVERSION=$CR_NAME' ds-build.sh
           grep -Fq 'export LOCALVERSION=-$CR_LOCALVERSION' ds-build.sh
           grep -Fq 'DEFAULT_SELINUX=2' ds-build.sh
@@ -184,7 +184,9 @@ jobs:
           dm = Path("drivers/soc/samsung/exynos-dm.c").read_text()
           assert "ret = constraint_data_updater(dm_type, 1);" in dm
           assert "ret = max_constraint_data_updater(dm_type, 1);" in dm
-          assert "goto out;" in dm[dm.index("static int __DM_CALL"):dm.index("static int dm_data_updater")]
+          dm_call_start = dm.index("static int __DM_CALL")
+          dm_call_end = dm.index("static int dm_data_updater", dm_call_start)
+          assert "goto out;" in dm[dm_call_start:dm_call_end]
           assert "exynos_cpufreq_table_ceil" in acme
           assert "rate_count != domain->table_size" in acme
           assert "voltage_ret = cal_dfs_get_opp_voltage" in acme
