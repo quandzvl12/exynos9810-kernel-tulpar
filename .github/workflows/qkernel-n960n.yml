@@ -256,6 +256,7 @@ jobs:
           grep -Fq 'ret = register_pm_notifier(&exynos_cpufreq_pm)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'unregister_hotcpu_notifier(&exynos_cpufreq_cpu_up_notifier)' drivers/cpufreq/exynos-acme.c
           ! grep -Fq 'void __init crypto_init_proc(void)' crypto/proc.c
+          ! grep -Fq 'void __init crypto_init_proc(void);' crypto/internal.h
           ! grep -Fq 'void * __init cmucal_get_sfr_node' drivers/soc/samsung/cal-if/cmucal.c
           ! grep -Fq 'int __init ra_init(void)' drivers/soc/samsung/cal-if/ra.c
           grep -Fq 'grep "clang version" >/dev/null && echo clang' scripts/Kbuild.include
