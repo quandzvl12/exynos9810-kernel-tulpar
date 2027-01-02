@@ -1866,7 +1866,7 @@ static __init void free_domain(struct exynos_cpufreq_domain *domain)
 	__free_domain(domain);
 }
 
-static void free_all_domains(void)
+static __init void free_all_domains(void)
 {
 	while (!list_empty(&domains)) {
 		struct exynos_cpufreq_domain *domain =
