@@ -180,6 +180,7 @@ static struct device_attribute sec_battery_attrs[] = {
 	SEC_BATTERY_ATTR(batt_jig_gpio),
 	SEC_BATTERY_ATTR(ext_event),
 	SEC_BATTERY_ATTR(batt_full_capacity),
+	SEC_BATTERY_ATTR(pass_through),
 	{ .attr = { .name = "lrp", .mode = 0444 }, .show = sec_bat_show_attrs, .store = NULL },
 };
 
@@ -1172,6 +1173,10 @@ ssize_t sec_bat_show_attrs(struct device *dev,
 	case BATT_FULL_CAPACITY:
 		pr_info("%s: BATT_FULL_CAPACITY = %d\n", __func__, battery->batt_full_capacity);
 		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n", battery->batt_full_capacity);
+		break;
+	case PASS_THROUGH:
+		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
+			READ_ONCE(battery->pass_through));
 		break;
 	case LRP:
 		i += scnprintf(buf + i, PAGE_SIZE - i, "0\n");
@@ -2434,6 +2439,21 @@ ssize_t sec_bat_store_attrs(
 			queue_delayed_work(battery->monitor_wqueue, &battery->ext_event_work, 0);
 			ret = count;
 		}
+		break;
+	case PASS_THROUGH:
+		if (kstrtoint(buf, 10, &x) != 0 || (x != 0 && x != 1))
+			return -EINVAL;
+		WRITE_ONCE(battery->pass_through, !!x);
+		if (!x) {
+			WRITE_ONCE(battery->pass_through_active, false);
+			battery->pass_through_hyst = false;
+		}
+		dev_info(battery->dev, "%s: pass-through request: %d\n", __func__, x);
+		wake_lock(&battery->monitor_wake_lock);
+		cancel_delayed_work(&battery->monitor_work);
+		queue_delayed_work(battery->monitor_wqueue,
+			&battery->monitor_work, 0);
+		ret = count;
 		break;
 	case BATT_FULL_CAPACITY:
 		if (sscanf(buf, "%10d\n", &x) == 1) {

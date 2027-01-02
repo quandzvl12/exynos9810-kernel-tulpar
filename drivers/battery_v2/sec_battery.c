@@ -936,9 +936,10 @@ int sec_bat_set_charge(struct sec_battery_info *battery,
 		return 0;
 
 	if ((battery->current_event & SEC_BAT_CURRENT_EVENT_CHARGE_DISABLE ||
-		battery->misc_event & BATT_MISC_EVENT_FULL_CAPACITY) &&
+		battery->misc_event & BATT_MISC_EVENT_FULL_CAPACITY ||
+		READ_ONCE(battery->pass_through_active)) &&
 		(chg_mode == SEC_BAT_CHG_MODE_CHARGING)) {
-		dev_info(battery->dev, "%s: charge disable by HMT or SOC\n", __func__);
+		dev_info(battery->dev, "%s: charge disabled by policy\n", __func__);
 		chg_mode = SEC_BAT_CHG_MODE_CHARGING_OFF;
 	}
 
@@ -3495,6 +3496,84 @@ static void sec_bat_calculate_safety_time(struct sec_battery_info *battery)
 	pr_info("%s : REMAIN_TIME(%ld) CAL_REMAIN_TIME(%ld)\n", __func__, battery->expired_time, battery->cal_safety_time);
 }
 
+
+static void sec_bat_resume_from_pass_through(struct sec_battery_info *battery)
+{
+	if (battery->status == POWER_SUPPLY_STATUS_NOT_CHARGING &&
+		battery->health == POWER_SUPPLY_HEALTH_GOOD &&
+		!battery->is_sysovlo && !battery->is_vbatovlo &&
+		!battery->is_abnormal_temp && !battery->store_mode &&
+		!(battery->misc_event & BATT_MISC_EVENT_FULL_CAPACITY) &&
+#if defined(CONFIG_BATTERY_SWELLING)
+		battery->swelling_mode != SWELLING_MODE_FULL &&
+#endif
+		!(battery->current_event & SEC_BAT_CURRENT_EVENT_CHARGE_DISABLE)) {
+		sec_bat_set_charging_status(battery, POWER_SUPPLY_STATUS_CHARGING);
+		sec_bat_set_charge(battery, SEC_BAT_CHG_MODE_CHARGING);
+	}
+}
+
+static void sec_bat_check_pass_through(struct sec_battery_info *battery)
+{
+	bool want = READ_ONCE(battery->pass_through);
+	bool wired = is_wired_type(battery->cable_type);
+	bool active = READ_ONCE(battery->pass_through_active);
+
+	if (!wired || battery->status == POWER_SUPPLY_STATUS_DISCHARGING) {
+		if (active) {
+			WRITE_ONCE(battery->pass_through_active, false);
+			battery->pass_through_hyst = false;
+			dev_info(battery->dev,
+				"%s: exit pass-through (cable=%d, status=%d)\n",
+				__func__, battery->cable_type, battery->status);
+		}
+		return;
+	}
+
+	if (!want) {
+		battery->pass_through_hyst = false;
+		if (active ||
+			(battery->charger_mode == SEC_BAT_CHG_MODE_CHARGING_OFF &&
+			 battery->status == POWER_SUPPLY_STATUS_NOT_CHARGING &&
+			 battery->charging_mode != SEC_BATTERY_CHARGING_NONE)) {
+			WRITE_ONCE(battery->pass_through_active, false);
+			dev_info(battery->dev,
+				"%s: pass-through disabled, restoring charging\n",
+				__func__);
+			sec_bat_resume_from_pass_through(battery);
+		}
+		return;
+	}
+
+	if (active) {
+		if (battery->capacity < 20) {
+			WRITE_ONCE(battery->pass_through_active, false);
+			battery->pass_through_hyst = true;
+			dev_info(battery->dev,
+				"%s: SOC(%d%%) below 20%%, resuming charge\n",
+				__func__, battery->capacity);
+			sec_bat_resume_from_pass_through(battery);
+			return;
+		}
+	} else {
+		int enter_soc = battery->pass_through_hyst ? 22 : 20;
+
+		if (battery->capacity < enter_soc)
+			return;
+
+		battery->pass_through_hyst = false;
+		WRITE_ONCE(battery->pass_through_active, true);
+		dev_info(battery->dev,
+			"%s: SOC(%d%%) reached %d%%, entering pass-through policy\n",
+			__func__, battery->capacity, enter_soc);
+	}
+
+	if (battery->charger_mode != SEC_BAT_CHG_MODE_CHARGING_OFF)
+		sec_bat_set_charge(battery, SEC_BAT_CHG_MODE_CHARGING_OFF);
+	if (battery->status != POWER_SUPPLY_STATUS_NOT_CHARGING)
+		sec_bat_set_charging_status(battery, POWER_SUPPLY_STATUS_NOT_CHARGING);
+}
+
 static void sec_bat_recov_full_capacity(struct sec_battery_info *battery)
 {
 	sec_bat_set_misc_event(battery, 0, BATT_MISC_EVENT_FULL_CAPACITY);
@@ -3757,6 +3836,7 @@ skip_current_monitor:
 			sec_bat_set_charge(battery, SEC_BAT_CHG_MODE_CHARGING);
 		}
 	}
+	sec_bat_check_pass_through(battery);
 	power_supply_changed(battery->psy_bat);
 
 skip_monitor:
@@ -6195,6 +6275,9 @@ static int sec_battery_probe(struct platform_device *pdev)
 	battery->test_mode = 0;
 	battery->factory_mode = false;
 	battery->store_mode = false;
+	battery->pass_through = false;
+	battery->pass_through_active = false;
+	battery->pass_through_hyst = false;
 	battery->is_hc_usb = false;
 	battery->is_sysovlo = false;
 	battery->is_vbatovlo = false;

@@ -459,6 +459,9 @@ struct sec_battery_info {
 	unsigned long cal_safety_time;
 	int fg_reset;
 	int batt_full_capacity;
+	bool pass_through;
+	bool pass_through_active;
+	bool pass_through_hyst;
 };
 
 /* event check */

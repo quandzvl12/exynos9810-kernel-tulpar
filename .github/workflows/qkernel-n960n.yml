@@ -241,6 +241,13 @@ jobs:
           assert "headers_install INSTALL_HDR_PATH" not in script
           PY
           test -s drivers/battery_v2/sec_battery_sysfs.c
+          grep -Fq 'bool pass_through_active;' drivers/battery_v2/include/sec_battery.h
+          grep -Fq 'sec_bat_check_pass_through(battery);' drivers/battery_v2/sec_battery.c
+          grep -Fq 'READ_ONCE(battery->pass_through_active)' drivers/battery_v2/sec_battery.c
+          grep -Fq 'SEC_BATTERY_ATTR(pass_through)' drivers/battery_v2/sec_battery_sysfs.c
+          grep -Fq 'case PASS_THROUGH:' drivers/battery_v2/sec_battery_sysfs.c
+          grep -Fq 'battery->capacity < 20' drivers/battery_v2/sec_battery.c
+          grep -Fq 'battery->pass_through_hyst ? 22 : 20' drivers/battery_v2/sec_battery.c
           grep -Fq 'grep "clang version" >/dev/null && echo clang' scripts/Kbuild.include
           ! grep -Fq 'grep -q "clang version"' scripts/Kbuild.include
           ! grep -Fq 'grep -q __ksymtab' scripts/Makefile.build
