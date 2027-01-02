@@ -246,7 +246,7 @@ jobs:
           grep -Fq 'READ_ONCE(battery->pass_through_active)' drivers/battery_v2/sec_battery.c
           grep -Fq 'SEC_BATTERY_ATTR(pass_through)' drivers/battery_v2/sec_battery_sysfs.c
           grep -Fq 'case PASS_THROUGH:' drivers/battery_v2/sec_battery_sysfs.c
-          grep -Fq 'pass_through_active" },' drivers/battery_v2/sec_battery_sysfs.c
+          grep -Fq '.name = "pass_through_active", .mode = 0444' drivers/battery_v2/sec_battery_sysfs.c
           grep -Fq 'case PASS_THROUGH_ACTIVE:' drivers/battery_v2/sec_battery_sysfs.c
           grep -Fq 'battery->capacity < 20' drivers/battery_v2/sec_battery.c
           grep -Fq 'battery->pass_through_hyst ? 22 : 20' drivers/battery_v2/sec_battery.c
