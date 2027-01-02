@@ -65,14 +65,22 @@ jobs:
           grep -Fq 'TFD_TIMER_ABSTIME' patches/kernelsu-next-v3.4.2-exynos9810.patch
           grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' arch/arm64/configs/qkernel_defconfig
           grep -A2 'input_booster {' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts | grep -Fq 'status = "disabled";'
-          grep -Fq 'unsigned long arg_cpu_min_c1 = 455000;' drivers/cpufreq/exynos-acme.c
-          grep -Fq 'unsigned long arg_cpu_min_c2 = 650000;' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'unsigned long arg_cpu_min_c1 = 208000;' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'unsigned long arg_cpu_min_c2 = 598000;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'unsigned long arg_cpu_max_c1 = 2002000;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'unsigned long arg_cpu_max_c2 = 2886000;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'policy->max = min((unsigned int)max, domain->max_freq);' drivers/cpufreq/exynos-acme.c
           grep -Fq 'unsigned int exynos_hpgov_get_max_freq(unsigned int cpu)' drivers/soc/samsung/exynos-hotplug_governor.c
           grep -Fq 'exynos_cpufreq_hpgov_limit_target(domain, policy' drivers/cpufreq/exynos-acme.c
           grep -Fq 'cal_dfs_cached_get_rate(domain->cal_id)' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'cal_dfs_get_opp_voltage(domain->cal_id' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'cal_dfs_get_asv_table_sized' drivers/soc/samsung/cal-if/cal-if.c
+          grep -Fq 'fvmap_get_opp_voltage' drivers/soc/samsung/cal-if/fvmap.c
+          grep -Fq 'fvmap_rate_span_valid' drivers/soc/samsung/cal-if/fvmap.c
+          grep -Fq 'domain->requested_min_freq' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'domain->base_min_freq' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'cadenza,extra-low-opp-khz = <208000 299000>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          grep -Fq 'cadenza,extra-low-opp-khz = <598000>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'dm = list_first_entry(&domain->dm_list, struct exynos_cpufreq_dm, list);' drivers/cpufreq/exynos-acme.c
           grep -Fq 'if (&dm->list == &domain->dm_list)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'domain->dm_registered = !ret;' drivers/cpufreq/exynos-acme.c
@@ -130,6 +138,14 @@ jobs:
           assert acme.index("dm = list_first_entry(&domain->dm_list") < acme.index("for_each_child_of_node(root, child)", acme.index("static int init_dm"))
           hpgov = Path("drivers/soc/samsung/exynos-hotplug_governor.c").read_text()
           assert "cur_mode < SINGLE || cur_mode > QUAD" in hpgov
+          acme = Path("drivers/cpufreq/exynos-acme.c").read_text()
+          assert "if (pm_qos_min >= 0)" in acme and "if (pm_qos_max >= 0)" in acme
+          assert "exynos_cpufreq_table_ceil" in acme
+          assert "rate_count != domain->table_size" in acme
+          assert "voltage_ret = cal_dfs_get_opp_voltage" in acme
+          fvmap = Path("drivers/soc/samsung/cal-if/fvmap.c").read_text()
+          assert "count <= (FVMAP_SIZE - offset) / sizeof(struct rate_volt)" in fvmap
+          assert "if (matches > 1 || !voltage)" in fvmap
           PY
           grep -Fq 'max-freq = <0x2c0970>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'dual_freq = <0x234f10>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
