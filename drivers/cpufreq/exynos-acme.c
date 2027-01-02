@@ -996,6 +996,101 @@ malformed:
 		domain->id, name);
 }
 
+/*
+ * Admit board-listed Little high OPPs only when the exact rate exists in the
+ * device CAL table, has one non-zero live FVMAP voltage and registers as a
+ * PM OPP. The fixed capacity reference bounds these optional entries.
+ */
+static __init void init_extra_high_opps(struct exynos_cpufreq_domain *domain,
+					const unsigned long *rates,
+					struct device *dev)
+{
+	const char *name = "cadenza,extra-high-opp-khz";
+	const struct property *prop;
+	const __be32 *allowlist;
+	unsigned int qos_class, cal_min, prev = 0;
+	int bytes, count, i;
+
+	prop = of_find_property(domain->dn, name, NULL);
+	if (!prop)
+		return;
+
+	allowlist = prop->value;
+	bytes = prop->length;
+	if (domain->id != 0 ||
+	    of_property_read_u32(domain->dn, "pm_qos-max-class", &qos_class) ||
+	    qos_class != PM_QOS_CLUSTER0_FREQ_MAX ||
+	    !domain->capacity_ref_freq ||
+	    domain->capacity_ref_freq <= domain->base_max_freq ||
+	    !allowlist || bytes <= 0 || bytes % sizeof(*allowlist))
+		goto malformed;
+
+	count = bytes / sizeof(*allowlist);
+	if (count > domain->table_size)
+		goto malformed;
+
+	for (i = 0; i < count; i++) {
+		unsigned int rate = be32_to_cpu(allowlist[i]);
+
+		if (rate <= prev)
+			goto malformed;
+		prev = rate;
+	}
+
+	cal_min = cal_dfs_get_min_freq(domain->cal_id);
+	if (!cal_min || cal_min > domain->base_max_freq ||
+	    !domain->base_min_freq ||
+	    domain->base_min_freq > domain->base_max_freq)
+		goto malformed;
+
+	for (i = 0; i < count; i++) {
+		unsigned int rate = be32_to_cpu(allowlist[i]);
+		unsigned int voltage = 0;
+		int index, ret;
+
+		index = exynos_cpufreq_extra_opp_index(rates, domain->table_size,
+						     rate,
+						     domain->base_max_freq + 1,
+						     domain->capacity_ref_freq);
+		if (index < 0) {
+			pr_warn("domain%d: rejected high OPP %u kHz: CAL rate check %d\n",
+				domain->id, rate, index);
+			continue;
+		}
+
+		ret = cal_dfs_get_opp_voltage(domain->cal_id, rate, &voltage);
+		if (ret || !voltage) {
+			pr_warn("domain%d: rejected high OPP %u kHz: no exact FVMAP voltage (%d)\n",
+				domain->id, rate, ret);
+			continue;
+		}
+
+		if (!dev) {
+			pr_warn("domain%d: rejected high OPP %u kHz: no CPU device\n",
+				domain->id, rate);
+			continue;
+		}
+
+		ret = dev_pm_opp_add(dev, rate * 1000UL, voltage);
+		if (ret) {
+			pr_warn("domain%d: rejected high OPP %u kHz: PM OPP registration %d\n",
+				domain->id, rate, ret);
+			continue;
+		}
+
+		domain->freq_table[index].driver_data = index;
+		domain->freq_table[index].frequency = rate;
+		domain->max_freq = max(domain->max_freq, rate);
+		pr_info("domain%d: admitted high OPP %u kHz at %u uV\n",
+			domain->id, rate, voltage);
+	}
+	return;
+
+malformed:
+	pr_warn("domain%d: invalid %s allowlist or bounds; keeping CAL/DT ceiling\n",
+		domain->id, name);
+}
+
 static unsigned int exynos_cpufreq_table_ceil(
 		const struct cpufreq_frequency_table *table,
 		unsigned int count, unsigned int requested_min)
@@ -1055,6 +1150,8 @@ static __init int init_table(struct exynos_cpufreq_domain *domain)
 
 	/* Low-frequency rows are admitted only after exact CAL/FVMAP validation. */
 	init_extra_low_opps(domain, table, dev);
+	/* High-frequency rows use the same exact CAL/FVMAP/PM OPP checks. */
+	init_extra_high_opps(domain, table, dev);
 
 	for (index = 0; index < domain->table_size; index++) {
 		unsigned int voltage = 0;
@@ -1066,8 +1163,8 @@ static __init int init_table(struct exynos_cpufreq_domain *domain)
 		 * Do not register the same OPP twice.
 		 */
 		if (domain->freq_table[index].frequency == rate &&
-		    rate < domain->base_min_freq) {
-			/* Keep the validated board-specific OPP. */
+		    (rate < domain->base_min_freq || rate > domain->base_max_freq)) {
+			/* Keep a validated board-specific low or high OPP. */
 		} else if (!rate || rate > domain->base_max_freq ||
 			   rate < domain->base_min_freq) {
 			domain->freq_table[index].frequency = CPUFREQ_ENTRY_INVALID;

@@ -10836,6 +10836,8 @@
 			dm-type = <0x0>;
 			min-freq = <0x6f158>;
 			cadenza,extra-low-opp-khz = <208000 299000>;
+			cadenza,capacity-ref-khz = <2002000>;
+			cadenza,extra-high-opp-khz = <1950000 2002000>;
 			pm_qos-min-class = <0x3>;
 			pm_qos-max-class = <0x4>;
 			#cooling-cells = <0x2>;

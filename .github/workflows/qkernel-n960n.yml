@@ -68,6 +68,12 @@ jobs:
           grep -Fq 'cpufreq_scale_max_freq_capacity(cpu)' arch/arm64/kernel/topology.c
           grep -Fq 'policy->cpuinfo.capacity_ref_freq = domain->capacity_ref_freq;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'cadenza,capacity-ref-khz' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'static __init void init_extra_high_opps' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'init_extra_high_opps(domain, table, dev);' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'cadenza,extra-high-opp-khz = <1950000 2002000>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          grep -Fq 'cadenza,capacity-ref-khz = <2002000>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          grep -Fq '215 318 221 348' arch/arm64/boot/dts/exynos/exynos9810.dts
+          grep -Fq '215 74 221 81' arch/arm64/boot/dts/exynos/exynos9810.dts
           grep -Fq 'static bool unlock_freqs_switch;' drivers/cpufreq/exynos-ufc.c
           grep -Fq 'kstrtobool(buf, &unlock)' drivers/cpufreq/exynos-ufc.c
           grep -Fq '__ATTR(unlock_freqs, 0644' drivers/cpufreq/exynos-ufc.c
@@ -239,7 +245,7 @@ jobs:
           zimage = script[zimage_start:zimage_end]
           assert zimage.index("BUILD_INSTALL_KSU_HEADERS") < zimage.index("$compile $CR_CONFIG")
           PY
-          grep -Fq '{ .attr = { .name = "lrp", .mode = 0444 }, .show = sec_bat_show_attrs, .store = NULL },' drivers/battery_v2/sec_battery_sysfs.c
+          grep -Fq 'SEC_BATTERY_ATTR(batt_voltage_now),' drivers/battery_v2/sec_battery_sysfs.c
 
       - name: Fetch and patch WireGuard for Exynos9810
         run: |
