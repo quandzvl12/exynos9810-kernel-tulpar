@@ -1793,32 +1793,41 @@ static int __init exynos_cpufreq_init(void)
 	struct exynos_cpufreq_domain *domain;
 	int ret = 0;
 	unsigned int domain_id = 0;
+	unsigned int valid_domains = 0;
 
 	while ((dn = of_find_node_by_type(dn, "cpufreq-domain"))) {
+		unsigned int current_domain_id = domain_id++;
+
 		domain = alloc_domain(dn);
 		if (!domain) {
-			pr_err("failed to allocate domain%d\n", domain_id);
+			pr_err("failed to allocate cpufreq domain%d\n",
+			       current_domain_id);
 			continue;
 		}
 
 		list_add_tail(&domain->list, &domains);
 
 		domain->dn = dn;
-		domain->id = domain_id;
+		domain->id = current_domain_id;
 		ret = init_domain(domain, dn);
 		if (ret) {
-			pr_err("failed to initialize cpufreq domain%d\n",
-							domain_id);
+			pr_err("failed to initialize cpufreq domain%d: %d\n",
+			       current_domain_id, ret);
 			free_domain(domain);
 			continue;
 		}
 
 		print_domain_info(domain);
-		domain_id++;
+		valid_domains++;
 	}
 
 	if (!domain_id) {
 		pr_err("Can't find device type cpufreq-domain\n");
+		return -ENODATA;
+	}
+
+	if (!valid_domains) {
+		pr_err("No cpufreq domains initialized successfully\n");
 		return -ENODATA;
 	}
 

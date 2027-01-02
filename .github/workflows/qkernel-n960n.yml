@@ -114,8 +114,13 @@ jobs:
           grep -Fq 'if (pm_qos_max >= 0)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'cal_dfs_get_asv_table_sized' drivers/soc/samsung/cal-if/cal-if.c
           grep -Fq 'fvmap_get_opp_voltage' drivers/soc/samsung/cal-if/fvmap.c
+          grep -Fq 'if (!sram_base)' drivers/soc/samsung/cal-if/fvmap.c
+          grep -Fq 'if (!map_base)' drivers/soc/samsung/cal-if/fvmap.c
+          grep -Fq 'kobject_put(kobj);' drivers/soc/samsung/cal-if/fvmap.c
           grep -Fq 'fvmap_rate_span_valid' drivers/soc/samsung/cal-if/fvmap.c
           grep -Fq 'domain->requested_min_freq' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'unsigned int current_domain_id = domain_id++;' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'valid_domains++;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'domain->base_min_freq' drivers/cpufreq/exynos-acme.c
           grep -Fq 'cadenza,extra-low-opp-khz = <208000 299000>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'cadenza,extra-low-opp-khz = <598000>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
