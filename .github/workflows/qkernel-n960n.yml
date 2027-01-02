@@ -1,4 +1,4 @@
-name: Q-Kernel N960N flashable ZIP (TULPAR 2.0)
+name: Q-Kernel N960N flashable ZIP (TULPAR 2.1)
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - name: Checkout TULPAR 2.0 and pinned submodules
+      - name: Checkout TULPAR 2.1 and pinned submodules
         uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -55,6 +55,13 @@ jobs:
           busybox sh -n DS/kernelrestore/META-INF/com/google/android/update-binary
           test -s DS/kernelzip/duhan/tools/busybox
           grep -Fq 'CR_NAME=Q-Kernel' ds-build.sh
+          grep -Fq 'CR_VERSION=V2.1' ds-build.sh
+          grep -Fq 'SYSCALL_DEFINE3(close_range' fs/file.c
+          grep -Fq '#define CLOSE_RANGE_UNSHARE' include/uapi/linux/close_range.h
+          grep -Fq '__SYSCALL(__NR_close_range, sys_close_range)' include/uapi/asm-generic/unistd.h
+          grep -Fq '__SYSCALL(__NR_close_range, sys_close_range)' arch/arm64/include/asm/unistd32.h
+          grep -Fq 'CONFIG_PROFILING=y' arch/arm64/configs/duhan_defconfig
+          grep -Fq 'len += sprintf(buf + len, "%lu %u\\n",' drivers/devfreq/devfreq.c
           grep -Fq 'CR_LOCALVERSION=$CR_NAME' ds-build.sh
           grep -Fq 'export LOCALVERSION=-$CR_LOCALVERSION' ds-build.sh
           grep -Fq 'DEFAULT_SELINUX=2' ds-build.sh
@@ -261,7 +268,7 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          zip_files=(DS/Product/Q-Kernel-V2.0-N960N-*-KSU.zip)
+          zip_files=(DS/Product/Q-Kernel-V2.1-N960N-*-KSU.zip)
           test "${#zip_files[@]}" -eq 1
           kernel_zip="${zip_files[0]}"
 
@@ -279,6 +286,7 @@ jobs:
           grep -Fxq 'CONFIG_DEFAULT_SECURITY="selinux"' .config
           ! grep -Fxq 'CONFIG_ALWAYS_PERMISSIVE=y' .config
           grep -Fxq 'CONFIG_PROCESS_RECLAIM=y' .config
+          grep -Fxq 'CONFIG_PROFILING=y' .config
           unzip -tq "$kernel_zip" >/dev/null
           unzip -p "$kernel_zip" duhan/N960N-kernel-full | cmp -s - arch/arm64/boot/Image
           unzip -p "$kernel_zip" duhan/N960N-dtb-full | cmp -s - arch/arm64/boot/dtb.img
@@ -323,7 +331,7 @@ jobs:
       - name: Upload N960N flashable kernel ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Q-Kernel-TULPAR2-N960N-KernelZIP
+          name: Q-Kernel-TULPAR2.1-N960N-KernelZIP
           path: |
             DS/Product/*.zip
             .config
