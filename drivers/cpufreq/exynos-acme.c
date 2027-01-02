@@ -1769,7 +1769,11 @@ static __init int early_init_domain(struct exynos_cpufreq_domain *domain,
 	ret = of_property_read_string(dn, "sibling-cpus", &buf);
 	if (ret)
 		return ret;
-	cpulist_parse(buf, &domain->cpus);
+	ret = cpulist_parse(buf, &domain->cpus);
+	if (ret) {
+		pr_err("invalid sibling-cpus list '%s': %d\n", buf, ret);
+		return ret;
+	}
 	cpumask_and(&domain->cpus, &domain->cpus, cpu_online_mask);
 	if (cpumask_weight(&domain->cpus) == 0)
 		return -ENODEV;
@@ -1961,9 +1965,14 @@ static int __init exynos_cpufreq_init(void)
 {
 	struct device_node *dn = NULL;
 	struct exynos_cpufreq_domain *domain;
+	struct cpumask covered;
 	int ret = 0;
 	unsigned int domain_id = 0;
 	unsigned int valid_domains = 0;
+	bool hotcpu_up_registered = false;
+	bool hotcpu_down_registered = false;
+	bool policy_notifier_registered = false;
+	bool pm_notifier_registered = false;
 
 	while ((dn = of_find_node_by_type(dn, "cpufreq-domain"))) {
 		unsigned int current_domain_id = domain_id++;
@@ -2003,6 +2012,27 @@ static int __init exynos_cpufreq_init(void)
 		return -ENODATA;
 	}
 
+	/*
+	 * The domains must be disjoint and cover every online CPU. Otherwise
+	 * a malformed sibling-cpus property can publish overlapping or
+	 * incomplete CPUFreq policies even when two DT nodes exist.
+	 */
+	cpumask_clear(&covered);
+	list_for_each_entry(domain, &domains, list) {
+		if (cpumask_intersects(&covered, &domain->cpus)) {
+			pr_err("cpufreq domain%u overlaps an earlier CPU domain\n",
+			       domain->id);
+			free_all_domains();
+			return -EINVAL;
+		}
+		cpumask_or(&covered, &covered, &domain->cpus);
+	}
+	if (!cpumask_equal(&covered, cpu_online_mask)) {
+		pr_err("cpufreq domains do not cover the online CPU mask\n");
+		free_all_domains();
+		return -EINVAL;
+	}
+
 	ret = cpufreq_register_driver(&exynos_driver);
 	if (ret) {
 		pr_err("failed to register cpufreq driver: %d\n", ret);
@@ -2012,13 +2042,26 @@ static int __init exynos_cpufreq_init(void)
 
 	init_sysfs();
 
-	register_hotcpu_notifier(&exynos_cpufreq_cpu_up_notifier);
-	register_hotcpu_notifier(&exynos_cpufreq_cpu_down_notifier);
+	ret = register_hotcpu_notifier(&exynos_cpufreq_cpu_up_notifier);
+	if (ret)
+		goto err_unregister_driver;
+	hotcpu_up_registered = true;
 
-	cpufreq_register_notifier(&exynos_cpufreq_policy_notifier,
+	ret = register_hotcpu_notifier(&exynos_cpufreq_cpu_down_notifier);
+	if (ret)
+		goto err_unregister_notifiers;
+	hotcpu_down_registered = true;
+
+	ret = cpufreq_register_notifier(&exynos_cpufreq_policy_notifier,
 					CPUFREQ_POLICY_NOTIFIER);
+	if (ret)
+		goto err_unregister_notifiers;
+	policy_notifier_registered = true;
 
-	register_pm_notifier(&exynos_cpufreq_pm);
+	ret = register_pm_notifier(&exynos_cpufreq_pm);
+	if (ret)
+		goto err_unregister_notifiers;
+	pm_notifier_registered = true;
 
 	/*
 	 * Enable scale of domain.
@@ -2034,6 +2077,21 @@ static int __init exynos_cpufreq_init(void)
 
 	pr_info("Initialized Exynos cpufreq driver\n");
 
+	return 0;
+
+err_unregister_notifiers:
+	if (pm_notifier_registered)
+		unregister_pm_notifier(&exynos_cpufreq_pm);
+	if (policy_notifier_registered)
+		cpufreq_unregister_notifier(&exynos_cpufreq_policy_notifier,
+					    CPUFREQ_POLICY_NOTIFIER);
+	if (hotcpu_down_registered)
+		unregister_hotcpu_notifier(&exynos_cpufreq_cpu_down_notifier);
+	if (hotcpu_up_registered)
+		unregister_hotcpu_notifier(&exynos_cpufreq_cpu_up_notifier);
+err_unregister_driver:
+	cpufreq_unregister_driver(&exynos_driver);
+	free_all_domains();
 	return ret;
 }
 device_initcall(exynos_cpufreq_init);

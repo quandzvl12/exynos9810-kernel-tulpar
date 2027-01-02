@@ -1144,7 +1144,7 @@ unsigned int ra_recalc_rate(unsigned int id)
 }
 EXPORT_SYMBOL_GPL(ra_recalc_rate);
 
-int __init ra_init(void)
+int ra_init(void)
 {
 	struct cmucal_clk *clk;
 	struct sfr_block *block;
