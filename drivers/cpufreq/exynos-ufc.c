@@ -11,6 +11,8 @@
 #define pr_fmt(fmt)	KBUILD_MODNAME ": " fmt
 
 #include <linux/init.h>
+#include <linux/kernel.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/slab.h>
 #include <linux/cpu.h>
@@ -33,8 +35,10 @@
  */
 #define SCALE_SIZE	2
 
+static DEFINE_MUTEX(ufc_max_lock);
 static int last_max_limit = -1;
 static int sse_mode;
+static bool unlock_freqs_switch;
 
 static ssize_t show_cpufreq_table(struct kobject *kobj,
 				struct attribute *attr, char *buf)
@@ -509,11 +513,20 @@ static ssize_t store_cpufreq_max_limit(struct kobject *kobj, struct attribute *a
 {
 	int input;
 
-	if (!sscanf(buf, "%8d", &input))
+	if (READ_ONCE(unlock_freqs_switch))
+		return count;
+
+	if (sscanf(buf, "%8d", &input) != 1)
 		return -EINVAL;
 
+	mutex_lock(&ufc_max_lock);
+	if (unlock_freqs_switch) {
+		mutex_unlock(&ufc_max_lock);
+		return count;
+	}
 	last_max_limit = input;
 	cpufreq_max_limit_update(input);
+	mutex_unlock(&ufc_max_lock);
 
 	return count;
 }
@@ -521,25 +534,48 @@ static ssize_t store_cpufreq_max_limit(struct kobject *kobj, struct attribute *a
 static ssize_t show_execution_mode_change(struct kobject *kobj,
 				struct attribute *attr, char *buf)
 {
-	return snprintf(buf, 10, "%d\n",sse_mode);
+	return snprintf(buf, 10, "%d\n", READ_ONCE(sse_mode));
 }
 
 static ssize_t store_execution_mode_change(struct kobject *kobj, struct attribute *attr,
 					const char *buf, size_t count)
 {
 	int input;
-	int prev_mode;
 
-	if (!sscanf(buf, "%8d", &input))
+	if (sscanf(buf, "%8d", &input) != 1)
 		return -EINVAL;
 
-	prev_mode = sse_mode;
-	sse_mode = !!input;
-
-	if (prev_mode != sse_mode) {
-		if (last_max_limit != -1)
+	mutex_lock(&ufc_max_lock);
+	if (sse_mode != !!input) {
+		WRITE_ONCE(sse_mode, !!input);
+		if (last_max_limit >= 0 && !unlock_freqs_switch)
 			cpufreq_max_limit_update(last_max_limit);
 	}
+	mutex_unlock(&ufc_max_lock);
+
+	return count;
+}
+
+static ssize_t show_unlock_freqs(struct kobject *kobj,
+				struct kobj_attribute *attr, char *buf)
+{
+	return snprintf(buf, 3, "%d\n", READ_ONCE(unlock_freqs_switch));
+}
+
+static ssize_t store_unlock_freqs(struct kobject *kobj,
+				struct kobj_attribute *attr, const char *buf,
+				size_t count)
+{
+	bool unlock;
+
+	if (kstrtobool(buf, &unlock))
+		return -EINVAL;
+
+	mutex_lock(&ufc_max_lock);
+	WRITE_ONCE(unlock_freqs_switch, unlock);
+	last_max_limit = -1;
+	cpufreq_max_limit_update(-1);
+	mutex_unlock(&ufc_max_lock);
 
 	return count;
 }
@@ -592,6 +628,8 @@ __ATTR(execution_mode_change, 0644,
 		show_execution_mode_change, store_execution_mode_change);
 static struct kobj_attribute cstate_control =
 __ATTR(cstate_control, 0644, show_cstate_control, store_cstate_control);
+static struct kobj_attribute unlock_freqs =
+__ATTR(unlock_freqs, 0644, show_unlock_freqs, store_unlock_freqs);
 
 static __init void init_sysfs(void)
 {
@@ -611,6 +649,9 @@ static __init void init_sysfs(void)
 		pr_err("failed to create cpufreq_max_limit node\n");
 	if (sysfs_create_file(power_kobj, &cstate_control.attr))
 		pr_err("failed to create cstate_control node\n");
+
+	if (sysfs_create_file(power_kobj, &unlock_freqs.attr))
+		pr_err("failed to create unlock_freqs node\n");
 
 }
 
