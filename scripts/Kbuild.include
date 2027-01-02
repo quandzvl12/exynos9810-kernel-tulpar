@@ -147,7 +147,7 @@ cc-disable-warning = $(call try-run,\
 
 # cc-name
 # Expands to either gcc or clang
-cc-name = $(shell $(CC) -v 2>&1 | grep -q "clang version" && echo clang || echo gcc)
+cc-name = $(shell $(CC) -v 2>&1 | grep "clang version" >/dev/null && echo clang || echo gcc)
 
 # __cc-version
 # Returns compiler version
