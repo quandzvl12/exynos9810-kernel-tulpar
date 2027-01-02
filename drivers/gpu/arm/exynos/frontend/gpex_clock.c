@@ -167,10 +167,23 @@ static int gpex_clock_update_config_data_from_dt(void)
 	if (j >= clk_info.table_size || max_limit < clk_info.gpu_min_clock)
 		return -ERANGE;
 
+	/*
+	 * All governors use gpu_max_clock as their upper index bound. Keep it
+	 * aligned with the rounded CAL ceiling so joint/default paths cannot
+	 * step above gpu_max_clock_limit.
+	 */
+	clk_info.gpu_max_clock = max_limit;
 	clk_info.gpu_max_clock_limit = max_limit;
-	clk_info.boot_clock = boot_clock;
-	if (gpex_clock_get_table_idx(clk_info.boot_clock) < 0)
+
+	/* Governor start must also lie inside the effective OPP range. */
+	if (boot_clock > clk_info.gpu_max_clock)
+		boot_clock = clk_info.gpu_max_clock;
+	if (boot_clock < clk_info.gpu_min_clock)
+		boot_clock = clk_info.gpu_min_clock;
+	boot_clock = gpex_get_valid_gpu_clock(boot_clock, false);
+	if (boot_clock < 0)
 		return -EINVAL;
+	clk_info.boot_clock = boot_clock;
 
 	for (j = 0; j < clk_info.table_size; j++)
 		pr_info("gpex: row %d dt=%d cal=%d voltage=%d\n", j,

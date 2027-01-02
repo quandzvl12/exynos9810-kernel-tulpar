@@ -4,10 +4,13 @@ Q-Kernel N960N BOOT Restore
 Before Q-Kernel writes to the BOOT partition, its installer saves the current
 BOOT image and a SHA-256 checksum under:
 
-  /sdcard/Q-Kernel-Backups/
+  /data/media/0/Q-Kernel-Backups/
 
-This package restores the newest checksum-verified N960N BOOT backup. It does
-not write DTBO, recovery, modem, EFS, or other partitions.
+When Android is booted, this folder is also visible as /sdcard/Q-Kernel-Backups/.
+
+This package restores the newest checksum-verified N960N BOOT backup whose
+image size also matches the BOOT partition. It does not write DTBO, recovery,
+modem, EFS, or other partitions.
 
 Use this package from a compatible custom recovery on SM-N960N only. The
 recovery must be able to mount/decrypt /data so the backup can be read. If

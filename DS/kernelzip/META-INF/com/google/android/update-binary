@@ -44,17 +44,78 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
     fi
 
     bb=/tmp/duhan/tools/busybox
+# Resolve exactly one BOOT block device and determine its byte capacity.
+find_boot_device() {
+    local candidates candidate resolved selected=""
+    candidates=$("$bb" find /dev/block/platform -iname boot 2>/dev/null)
+    [ -n "$candidates" ] || return 1
+
+    for candidate in $candidates; do
+        [ -b "$candidate" ] || continue
+        resolved=$("$bb" readlink -f "$candidate" 2>/dev/null)
+        [ -n "$resolved" ] || resolved="$candidate"
+        [ -b "$resolved" ] || continue
+        if [ -n "$selected" ] && [ "$selected" != "$resolved" ]; then
+            return 2
+        fi
+        selected="$resolved"
+    done
+
+    [ -n "$selected" ] || return 1
+    printf '%s\n' "$selected"
+}
+
+get_block_size() {
+    local size resolved name sectors
+    size=$("$bb" blockdev --getsize64 "$1" 2>/dev/null)
+    case "$size" in
+        ''|*[!0-9]*) size="" ;;
+    esac
+
+    if [ -z "$size" ]; then
+        resolved=$("$bb" readlink -f "$1" 2>/dev/null)
+        [ -n "$resolved" ] || resolved="$1"
+        name=${resolved##*/}
+        sectors=$("$bb" cat "/sys/class/block/$name/size" 2>/dev/null)
+        case "$sectors" in
+            ''|*[!0-9]*) return 1 ;;
+        esac
+        [ "$sectors" -gt 0 ] || return 1
+        size=$((sectors * 512))
+    fi
+
+    [ "$size" -gt 0 ] || return 1
+    printf '%s\n' "$size"
+}
+
+get_file_size() {
+    local size
+    set -- $("$bb" wc -c < "$1" 2>/dev/null)
+    size="$1"
+    case "$size" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$size" -gt 0 ] || return 1
+    printf '%s\n' "$size"
+}
+
     boot=$($bb find /dev/block/platform -iname boot | $bb head -n 1)
     is_n770=0
 
     # N960N safety: save and verify the currently installed BOOT partition
     # to persistent internal storage before any write to the boot partition.
     if echo "$device" | grep -q 'N960[N]'; then
+        boot=$(find_boot_device)
         if [ -z "$boot" ] || [ ! -b "$boot" ]; then
-            ui_print "! Cannot identify the N960N BOOT block device"
+            ui_print "! Cannot uniquely identify the N960N BOOT block device"
             rm -rf /tmp/duhan
             exit 1
         fi
+        boot_size=$(get_block_size "$boot") || {
+            ui_print "! Cannot determine the N960N BOOT partition size"
+            rm -rf /tmp/duhan
+            exit 1
+        }
 
         if ! $bb mount | $bb grep -Eq ' on /data( |/)'; then
             ui_print "! /data is not mounted/decrypted"
@@ -90,6 +151,19 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
             rm -rf /tmp/duhan
             exit 1
         fi
+
+        backup_size=$(get_file_size "$backup_file") || {
+            ui_print "! Cannot determine BOOT backup image size"
+            rm -f "$backup_file"
+            rm -rf /tmp/duhan
+            exit 1
+        }
+        if [ "$backup_size" != "$boot_size" ]; then
+            ui_print "! BOOT backup size does not match the partition"
+            rm -f "$backup_file"
+            rm -rf /tmp/duhan
+            exit 1
+        }
 
         set -- $($bb sha256sum "$boot" 2>/dev/null)
         source_sha="$1"
@@ -246,6 +320,12 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
     esac
     if [ "$image_size" -le 0 ]; then
         ui_print "! Repacked BOOT image has an invalid size"
+        exit 1
+    fi
+    if [ "$image_size" -gt "$boot_size" ]; then
+        ui_print "! Repacked BOOT image is larger than the BOOT partition"
+        ui_print "! The original backup remains at:"
+        ui_print "  $backup_file"
         exit 1
     fi
     set -- $($bb sha256sum /tmp/duhan/boot.img 2>/dev/null)

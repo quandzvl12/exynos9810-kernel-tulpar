@@ -152,9 +152,16 @@ static unsigned int index_to_freq(struct cpufreq_frequency_table *table,
  *********************************************************************/
 static unsigned int get_freq(struct exynos_cpufreq_domain *domain)
 {
+	/*
+	 * Save CAL's cached VCLK rate before recalc: vclk_recalc_rate()
+	 * temporarily sets vrate to zero when registers are between OPPs.
+	 */
+	unsigned int cached_freq =
+		(unsigned int)cal_dfs_cached_get_rate(domain->cal_id);
 	unsigned int freq = (unsigned int)cal_dfs_get_rate(domain->cal_id);
 
-	/* On changing state, CAL returns 0 */
+	if (!freq)
+		freq = cached_freq;
 	if (!freq)
 		return domain->old;
 

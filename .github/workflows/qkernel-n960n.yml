@@ -69,6 +69,7 @@ jobs:
           grep -Fq 'policy->max = min((unsigned int)max, domain->max_freq);' drivers/cpufreq/exynos-acme.c
           grep -Fq 'unsigned int exynos_hpgov_get_max_freq(unsigned int cpu)' drivers/soc/samsung/exynos-hotplug_governor.c
           grep -Fq 'exynos_cpufreq_hpgov_limit_target(domain, policy' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'cal_dfs_cached_get_rate(domain->cal_id)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'dm = list_first_entry(&domain->dm_list, struct exynos_cpufreq_dm, list);' drivers/cpufreq/exynos-acme.c
           grep -Fq 'if (&dm->list == &domain->dm_list)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'domain->dm_registered = !ret;' drivers/cpufreq/exynos-acme.c
@@ -153,6 +154,8 @@ jobs:
           grep -Fq 'gpu_max_clock_limit = <0x91ff0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'gpu_temp_throttling = <0x91ff0 0x854d0 0x6f158 0x52850 0x3f7a0 0x3f7a0>;' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
           grep -Fq 'clk_info.gpu_max_clock = clk_info.table[0].clock;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'clk_info.gpu_max_clock = max_limit;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'boot_clock = gpex_get_valid_gpu_clock(boot_clock, false);' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'clk_info.gpu_min_clock = clk_info.table[clk_info.table_size - 1].clock;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'REG("reclaim", S_IWUSR, proc_reclaim_operations)' fs/proc/base.c
           grep -Fq 'CONFIG_PROCESS_RECLAIM=y' arch/arm64/configs/duhan_defconfig
@@ -240,10 +243,16 @@ jobs:
           grep -Fq 'sha256sum' DS/kernelzip/META-INF/com/google/android/update-binary
           grep -Fq 'BOOT backup verification failed' DS/kernelzip/META-INF/com/google/android/update-binary
           grep -Fq '/data/media/0/Q-Kernel-Backups' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq 'Cannot uniquely identify the N960N BOOT block device' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq 'backup_size" != "$boot_size"' DS/kernelzip/META-INF/com/google/android/update-binary
+          grep -Fq 'image_size" -gt "$boot_size"' DS/kernelzip/META-INF/com/google/android/update-binary
           grep -Fq '/data/media/0/Q-Kernel-Backups' DS/kernelrestore/META-INF/com/google/android/update-binary
           test -s DS/kernelrestore/META-INF/com/google/android/update-binary
           grep -Fq 'Q-Kernel-Backups' DS/kernelrestore/META-INF/com/google/android/update-binary
           grep -Fq 'sha256sum' DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq 'Cannot uniquely identify the N960N BOOT block device' DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq 'candidate_size" = "$boot_size"' DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq '/data/media/0/Q-Kernel-Backups/' DS/kernelrestore/README.txt
 
       - name: Build and validate N960N boot restore ZIP
         shell: bash
