@@ -51,6 +51,13 @@ jobs:
           bash -n ds-build.sh
           bash -n DS/kernelzip/META-INF/com/google/android/update-binary
           bash -n DS/kernelrestore/META-INF/com/google/android/update-binary
+          test -s DS/kernelzip/duhan/tools/busybox
+          DS/kernelzip/duhan/tools/busybox sh -n DS/kernelzip/META-INF/com/google/android/update-binary
+          DS/kernelzip/duhan/tools/busybox sh -n DS/kernelrestore/META-INF/com/google/android/update-binary
+          grep -Fq 'CR_NAME=Q-Kernel' ds-build.sh
+          grep -Fq 'DEFAULT_SELINUX=2' ds-build.sh
+          grep -Fq 'androidboot.selinux=enforce' ds-build.sh
+          grep -Fq 'CR_KSU_PIN=b933b1f728116a456fbebf27b6a8772a640cdf23' ds-build.sh
           test -f arch/arm64/configs/crownlte_defconfig
           test -f arch/arm64/configs/kor_defconfig
           test -f arch/arm64/configs/duhan_defconfig
@@ -74,6 +81,11 @@ jobs:
           grep -Fq 'exynos_cpufreq_hpgov_limit_target(domain, policy' drivers/cpufreq/exynos-acme.c
           grep -Fq 'cal_dfs_cached_get_rate(domain->cal_id)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'cal_dfs_get_opp_voltage(domain->cal_id' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'ret = constraint_checker_min' drivers/soc/samsung/exynos-dm.c
+          grep -Fq 'ret = max_constraint_data_updater' drivers/soc/samsung/exynos-dm.c
+          grep -Fq 'ret = constraint_data_updater(dm_type, 1);' drivers/soc/samsung/exynos-dm.c
+          grep -Fq 'if (pm_qos_min >= 0)' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'if (pm_qos_max >= 0)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'cal_dfs_get_asv_table_sized' drivers/soc/samsung/cal-if/cal-if.c
           grep -Fq 'fvmap_get_opp_voltage' drivers/soc/samsung/cal-if/fvmap.c
           grep -Fq 'fvmap_rate_span_valid' drivers/soc/samsung/cal-if/fvmap.c
@@ -94,6 +106,9 @@ jobs:
           grep -Fq 'if (max_clk_idx < 0 || min_clk_idx < max_clk_idx' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'ret = gpexbe_clock_set_rate(clk);' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'if (target_clock > clk_info.gpu_max_clock)' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'requested_max = min(requested_max, cal_max);' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'clk_info.gpu_max_clock_limit = max_limit;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
+          grep -Fq 'if (actual > 0 && gpex_clock_get_table_idx(actual) >= 0)' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'if (!qos_table)' drivers/gpu/arm/exynos/frontend/gpex_qos.c
           grep -Fq 'if (!clqos_table)' drivers/gpu/arm/exynos/frontend/gpex_qos.c
           grep -Fq 'ret = gpex_dvfs_context_init(dev);' drivers/gpu/arm/exynos/frontend/gpex_dvfs.c
@@ -140,6 +155,10 @@ jobs:
           assert "cur_mode < SINGLE || cur_mode > QUAD" in hpgov
           acme = Path("drivers/cpufreq/exynos-acme.c").read_text()
           assert "if (pm_qos_min >= 0)" in acme and "if (pm_qos_max >= 0)" in acme
+          dm = Path("drivers/soc/samsung/exynos-dm.c").read_text()
+          assert "ret = constraint_data_updater(dm_type, 1);" in dm
+          assert "ret = max_constraint_data_updater(dm_type, 1);" in dm
+          assert "goto out;" in dm[dm.index("static int __DM_CALL"):dm.index("static int dm_data_updater")]
           assert "exynos_cpufreq_table_ceil" in acme
           assert "rate_count != domain->table_size" in acme
           assert "voltage_ret = cal_dfs_get_opp_voltage" in acme
