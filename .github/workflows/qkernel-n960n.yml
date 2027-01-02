@@ -52,6 +52,7 @@ jobs:
           bash -n DS/kernelzip/META-INF/com/google/android/update-binary
           bash -n DS/kernelrestore/META-INF/com/google/android/update-binary
           test -s DS/kernelzip/duhan/tools/busybox
+          chmod 755 DS/kernelzip/duhan/tools/busybox
           DS/kernelzip/duhan/tools/busybox sh -n DS/kernelzip/META-INF/com/google/android/update-binary
           DS/kernelzip/duhan/tools/busybox sh -n DS/kernelrestore/META-INF/com/google/android/update-binary
           grep -Fq 'CR_NAME=Q-Kernel' ds-build.sh
