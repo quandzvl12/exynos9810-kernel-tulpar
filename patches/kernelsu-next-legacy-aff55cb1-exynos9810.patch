@@ -457,7 +457,7 @@ index 22f65a0b..abd0891a 100644
 diff --git a/kernel/Kbuild b/kernel/Kbuild
 --- a/kernel/Kbuild
 +++ b/kernel/Kbuild
-@@ -72,7 +72,12 @@
+@@ -72,7 +72,11 @@
  # preinit runner: a static nolibc binary embedded into kernelsu, see preinit/.
  # It is built against the installed UAPI headers of the target kernel
  # (CONFIG_HEADERS_INSTALL, enabled by gki_defconfig).
@@ -469,7 +469,7 @@ diff --git a/kernel/Kbuild b/kernel/Kbuild
  ifneq ($(wildcard $(KSU_UAPI_INC)/linux/unistd.h),)
  kernelsu-objs += preinit/preinit.o
  kernelsu-objs += preinit/blob.o
-@@ -116,6 +121,7 @@
+@@ -117,3 +121,4 @@
  $(warning -- KernelSU: $(KSU_UAPI_INC) not found, preinit disabled)
  ccflags-y += -DKSU_NO_PREINIT
  endif
