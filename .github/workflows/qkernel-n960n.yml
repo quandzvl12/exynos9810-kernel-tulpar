@@ -119,13 +119,6 @@ jobs:
           grep -Fq 'kobject_put(kobj);' drivers/soc/samsung/cal-if/fvmap.c
           grep -Fq 'fvmap_rate_span_valid' drivers/soc/samsung/cal-if/fvmap.c
           grep -Fq 'domain->requested_min_freq' drivers/cpufreq/exynos-acme.c
-          grep -Fq 'PM_QOS_CLUSTER0_FREQ_MIN' drivers/cpufreq/exynos-acme.c
-          grep -Fq 'PM_QOS_CLUSTER1_FREQ_MIN' drivers/cpufreq/exynos-acme.c
-          grep -Fq 'ret = pm_qos_add_notifier(domain->pm_qos_min_class' drivers/cpufreq/exynos-acme.c
-          grep -Fq 'ret = pm_qos_add_notifier(domain->pm_qos_max_class' drivers/cpufreq/exynos-acme.c
-          grep -Fq 'pm_qos_remove_notifier(domain->pm_qos_min_class' drivers/cpufreq/exynos-acme.c
-          grep -Fq 'ret = ufc_domain_init(domain);' drivers/cpufreq/exynos-acme.c
-          grep -Fq 'kfree(ufc->info.freq_table);' drivers/cpufreq/exynos-acme.c
           grep -Fq 'unsigned int current_domain_id = domain_id++;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'valid_domains++;' drivers/cpufreq/exynos-acme.c
           grep -Fq 'domain->base_min_freq' drivers/cpufreq/exynos-acme.c
@@ -248,7 +241,15 @@ jobs:
           assert "headers_install INSTALL_HDR_PATH" not in script
           PY
           test -s drivers/battery_v2/sec_battery_sysfs.c
-          grep -Fq '$(if $(CONFIG_DEBUG_SECTION_MISMATCH),,-S)' scripts/Makefile.modpost
+          grep -Fq 'grep "clang version" >/dev/null && echo clang' scripts/Kbuild.include
+          ! grep -Fq 'grep -q "clang version"' scripts/Kbuild.include
+          grep -Fq 'PM_QOS_CLUSTER0_FREQ_MIN' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'PM_QOS_CLUSTER1_FREQ_MIN' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'ret = pm_qos_add_notifier(domain->pm_qos_min_class' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'ret = pm_qos_add_notifier(domain->pm_qos_max_class' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'pm_qos_remove_notifier(domain->pm_qos_min_class' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'ret = ufc_domain_init(domain);' drivers/cpufreq/exynos-acme.c
+          grep -Fq 'kfree(ufc->info.freq_table);' drivers/cpufreq/exynos-acme.c
 
       - name: Fetch and patch WireGuard for Exynos9810
         run: |
@@ -285,8 +286,12 @@ jobs:
           if bash ds-build.sh > "$build_log" 2>&1; then
             mkdir -p DS/Product
             cp "$build_log" DS/Product/Q-Kernel-V2.1-N960N-build.log
-            echo "Build log captured to artifact; selected diagnostics:"
-            grep -E 'LLVM ERROR: IO failure|WARNING: modpost|section mismatch|kernel build finished|Q-Kernel N960N flashable ZIP created|Ready
+          else
+            build_status=$?
+            echo "Q-Kernel build failed; last 300 log lines:"
+            tail -n 300 "$build_log"
+            exit "$build_status"
+          fi
 
       - name: Validate N960N flashable kernel ZIP
         shell: bash
@@ -370,6 +375,7 @@ jobs:
           export SUBARCH=arm64
           export LLVM=1
           export KALLSYMS_EXTRA_PASS=1
+          export KSU_FORCE_NO_PREINIT=1
           report="DS/Product/Q-Kernel-V2.1-N960N-section-mismatch.txt"
           set +e
           make ARCH=arm64 CC=clang CONFIG_DEBUG_SECTION_MISMATCH=y vmlinux.o > "$report" 2>&1
@@ -423,93 +429,10 @@ jobs:
           name: Q-Kernel-TULPAR2.1-N960N-KernelZIP
           path: |
             DS/Product/*.zip
-            .config
-            arch/arm64/boot/Image
             DS/Product/Q-Kernel-V2.1-N960N-build.log
             DS/Product/Q-Kernel-V2.1-N960N-build-config.txt
             DS/Product/Q-Kernel-V2.1-N960N-build-manifest.txt
             DS/Product/Q-Kernel-V2.1-N960N-section-mismatch.txt
-            arch/arm64/boot/dtb.img
-          if-no-files-found: error
-          retention-days: 14
- "$build_log" || true
-          else
-            build_status=$?
-            echo "Q-Kernel build failed; last 300 log lines:"
-            tail -n 300 "$build_log"
-            exit "$build_status"
-          fi
-
-      - name: Validate N960N flashable kernel ZIP
-        shell: bash
-        run: |
-          shopt -s nullglob
-          zip_files=(DS/Product/Q-Kernel-V2.1-N960N-*-KSU.zip)
-          test "${#zip_files[@]}" -eq 1
-          kernel_zip="${zip_files[0]}"
-
-          test -s "$kernel_zip"
-          test -s .config
-          test -s arch/arm64/boot/Image
-          test -s arch/arm64/boot/dtb.img
-          # The 4.9 target intentionally builds KernelSU without the newer preinit runner.
-          grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' .config
-          grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' .config
-          grep -Fxq 'CONFIG_KSU=y' .config
-          grep -Fxq 'CONFIG_KSU_MANUAL_HOOK=y' .config
-          grep -Fxq 'CONFIG_SECURITY_SELINUX=y' .config
-          grep -Fxq 'CONFIG_DEFAULT_SECURITY="selinux"' .config
-          ! grep -Fxq 'CONFIG_ALWAYS_PERMISSIVE=y' .config
-          grep -Fxq 'CONFIG_PROCESS_RECLAIM=y' .config
-          grep -Fxq 'CONFIG_PROFILING=y' .config
-          unzip -tq "$kernel_zip" >/dev/null
-          unzip -p "$kernel_zip" duhan/N960N-kernel-full | cmp -s - arch/arm64/boot/Image
-          unzip -p "$kernel_zip" duhan/N960N-dtb-full | cmp -s - arch/arm64/boot/dtb.img
-          unzip -p "$kernel_zip" META-INF/com/google/android/update-binary > /tmp/qkernel-update-binary
-          bash -n /tmp/qkernel-update-binary
-          grep -Fq 'Q-Kernel-Backups' DS/kernelzip/META-INF/com/google/android/update-binary
-          grep -Fq 'sha256sum' DS/kernelzip/META-INF/com/google/android/update-binary
-          grep -Fq 'BOOT backup verification failed' DS/kernelzip/META-INF/com/google/android/update-binary
-          grep -Fq '/data/media/0/Q-Kernel-Backups' DS/kernelzip/META-INF/com/google/android/update-binary
-          grep -Fq 'Cannot uniquely identify the N960N BOOT block device' DS/kernelzip/META-INF/com/google/android/update-binary
-          grep -Fq 'backup_size" != "$boot_size"' DS/kernelzip/META-INF/com/google/android/update-binary
-          grep -Fq 'image_size" -gt "$boot_size"' DS/kernelzip/META-INF/com/google/android/update-binary
-          grep -Fq '/data/media/0/Q-Kernel-Backups' DS/kernelrestore/META-INF/com/google/android/update-binary
-          test -s DS/kernelrestore/META-INF/com/google/android/update-binary
-          grep -Fq 'Q-Kernel-Backups' DS/kernelrestore/META-INF/com/google/android/update-binary
-          grep -Fq 'sha256sum' DS/kernelrestore/META-INF/com/google/android/update-binary
-          grep -Fq 'Cannot uniquely identify the N960N BOOT block device' DS/kernelrestore/META-INF/com/google/android/update-binary
-          grep -Fq 'candidate_size" = "$boot_size"' DS/kernelrestore/META-INF/com/google/android/update-binary
-          grep -Fq '/data/media/0/Q-Kernel-Backups/' DS/kernelrestore/README.txt
-
-      - name: Build and validate N960N boot restore ZIP
-        shell: bash
-        run: |
-          restore_dir="$GITHUB_WORKSPACE/DS/kernelrestore"
-          restore_zip="$GITHUB_WORKSPACE/DS/Product/Q-Kernel-Restore-N960N.zip"
-          test -s DS/kernelzip/duhan/tools/busybox
-          mkdir -p "$restore_dir/tools" DS/Product
-          cp DS/kernelzip/duhan/tools/busybox "$restore_dir/tools/busybox"
-          chmod 755 "$restore_dir/tools/busybox"
-          test -s "$restore_dir/META-INF/com/google/android/update-binary"
-          bash -n "$restore_dir/META-INF/com/google/android/update-binary"
-          (cd "$restore_dir" && zip -qr "$restore_zip" .)
-          test -s "$restore_zip"
-          unzip -tq "$restore_zip" >/dev/null
-          unzip -p "$restore_zip" META-INF/com/google/android/update-binary > /tmp/qkernel-restore-binary
-          bash -n /tmp/qkernel-restore-binary
-          unzip -p "$restore_zip" tools/busybox | cmp -s - DS/kernelzip/duhan/tools/busybox
-          unzip -l "$restore_zip" | grep -Fq 'META-INF/com/google/android/update-binary'
-          unzip -l "$restore_zip" | grep -Fq 'tools/busybox'
-          grep -Fq 'N960N-boot-$stamp-$suffix.img' DS/kernelzip/META-INF/com/google/android/update-binary
-
-      - name: Upload N960N flashable kernel ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: Q-Kernel-TULPAR2.1-N960N-KernelZIP
-          path: |
-            DS/Product/*.zip
-            .config
             arch/arm64/boot/Image
             arch/arm64/boot/dtb.img
           if-no-files-found: error
