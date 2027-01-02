@@ -3503,6 +3503,7 @@ static void sec_bat_resume_from_pass_through(struct sec_battery_info *battery)
 		battery->health == POWER_SUPPLY_HEALTH_GOOD &&
 		!battery->is_sysovlo && !battery->is_vbatovlo &&
 		!battery->is_abnormal_temp && !battery->store_mode &&
+		battery->charging_mode != SEC_BATTERY_CHARGING_NONE &&
 		!(battery->misc_event & BATT_MISC_EVENT_FULL_CAPACITY) &&
 #if defined(CONFIG_BATTERY_SWELLING)
 		battery->swelling_mode != SWELLING_MODE_FULL &&

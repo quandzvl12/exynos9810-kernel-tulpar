@@ -248,6 +248,7 @@ jobs:
           grep -Fq 'case PASS_THROUGH:' drivers/battery_v2/sec_battery_sysfs.c
           grep -Fq 'battery->capacity < 20' drivers/battery_v2/sec_battery.c
           grep -Fq 'battery->pass_through_hyst ? 22 : 20' drivers/battery_v2/sec_battery.c
+          grep -Fq 'battery->charging_mode != SEC_BATTERY_CHARGING_NONE' drivers/battery_v2/sec_battery.c
           grep -Fq 'ret = cpulist_parse(buf, &domain->cpus)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'cpumask_intersects(&covered, &domain->cpus)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'ret = register_hotcpu_notifier(&exynos_cpufreq_cpu_up_notifier)' drivers/cpufreq/exynos-acme.c
