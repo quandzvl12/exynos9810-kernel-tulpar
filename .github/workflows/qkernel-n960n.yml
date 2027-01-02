@@ -225,27 +225,15 @@ jobs:
           grep -Fq 'clk_info.gpu_min_clock = clk_info.table[clk_info.table_size - 1].clock;' drivers/gpu/arm/exynos/frontend/gpex_clock.c
           grep -Fq 'REG("reclaim", S_IWUSR, proc_reclaim_operations)' fs/proc/base.c
           grep -Fq 'CONFIG_PROCESS_RECLAIM=y' arch/arm64/configs/duhan_defconfig
-          grep -Fq 'headers_install INSTALL_HDR_PATH="$CR_DIR/usr"' ds-build.sh
-          grep -Fq 'usr/include/linux/unistd.h' ds-build.sh
-          grep -Fq 'ERROR: KernelSU-Next preinit runner was not generated.' ds-build.sh
+          grep -Fq 'KSU_FORCE_NO_PREINIT=1' ds-build.sh
+          grep -Fq 'KSU_FORCE_NO_PREINIT' patches/kernelsu-next-legacy-aff55cb1-exynos9810.patch
+          grep -Fq 'ccflags-y += -DKSU_NO_PREINIT' patches/kernelsu-next-legacy-aff55cb1-exynos9810.patch
           python3 - <<'PY'
           from pathlib import Path
           script = Path("ds-build.sh").read_text()
-          helper_start = script.index("BUILD_INSTALL_KSU_HEADERS()")
-          helper_end = script.index("# Clean-up Function", helper_start)
-          helper = script[helper_start:helper_end]
-          assert 'headers_install INSTALL_HDR_PATH="$CR_DIR/usr"' in helper
-          clean_start = script.index("BUILD_CLEAN()")
-          clean_end = script.index("# Kernel Name Function", clean_start)
-          clean = script[clean_start:clean_end]
-          mrproper = clean.index("$compile mrproper")
-          assert clean.index("BUILD_INSTALL_KSU_HEADERS") < clean.index("$compile clean")
-          assert clean.index("BUILD_INSTALL_KSU_HEADERS", mrproper) > mrproper
-          assert "BUILD_INSTALL_KSU_HEADERS" in clean[clean.index("else"):]
-          zimage_start = script.index("BUILD_ZIMAGE()")
-          zimage_end = script.index("# Device-Tree compile Function", zimage_start)
-          zimage = script[zimage_start:zimage_end]
-          assert zimage.index("BUILD_INSTALL_KSU_HEADERS") < zimage.index("$compile $CR_CONFIG")
+          assert "KSU_FORCE_NO_PREINIT=1" in script
+          assert "BUILD_INSTALL_KSU_HEADERS" not in script
+          assert "headers_install INSTALL_HDR_PATH" not in script
           PY
           test -s drivers/battery_v2/sec_battery_sysfs.c
 
