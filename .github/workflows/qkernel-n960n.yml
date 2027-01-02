@@ -249,6 +249,19 @@ jobs:
           grep -Fq 'battery->capacity < 20' drivers/battery_v2/sec_battery.c
           grep -Fq 'battery->pass_through_hyst ? 22 : 20' drivers/battery_v2/sec_battery.c
           grep -Fq 'battery->charging_mode != SEC_BATTERY_CHARGING_NONE' drivers/battery_v2/sec_battery.c
+          grep -Fq 'battery,charger_name = "max77705-charger";' arch/arm64/boot/dts/exynos/exynos9810-crownlte_kor_26.dts
+          python3 - <<'PY'
+          from pathlib import Path
+          src = Path("drivers/battery_v2/max77705_charger.c").read_text()
+          start = src.index("case POWER_SUPPLY_PROP_CHARGING_ENABLED:")
+          end = src.index("case POWER_SUPPLY_PROP_ONLINE:", start)
+          block = src[start:end]
+          assert "int buck_state = ENABLE;" in src
+          assert block.index("case SEC_BAT_CHG_MODE_BUCK_OFF:") < block.index("case SEC_BAT_CHG_MODE_CHARGING_OFF:")
+          assert "buck_state = DISABLE;" in block
+          assert "max77705_set_buck(charger, buck_state);" in block
+          assert "max77705_set_charger_state(charger, charger->is_charging);" in block
+          PY
           grep -Fq 'ret = cpulist_parse(buf, &domain->cpus)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'cpumask_intersects(&covered, &domain->cpus)' drivers/cpufreq/exynos-acme.c
           grep -Fq 'ret = register_hotcpu_notifier(&exynos_cpufreq_cpu_up_notifier)' drivers/cpufreq/exynos-acme.c

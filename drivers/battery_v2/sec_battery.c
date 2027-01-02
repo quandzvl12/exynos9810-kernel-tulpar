@@ -3497,6 +3497,11 @@ static void sec_bat_calculate_safety_time(struct sec_battery_info *battery)
 }
 
 
+/*
+ * N960N uses the MAX77705 charger. CHARGING_OFF disables the charge
+ * block while leaving the buck path enabled; BUCK_OFF disables both.
+ * Keep pass-through on CHARGING_OFF only.
+ */
 static void sec_bat_resume_from_pass_through(struct sec_battery_info *battery)
 {
 	if (battery->status == POWER_SUPPLY_STATUS_NOT_CHARGING &&
