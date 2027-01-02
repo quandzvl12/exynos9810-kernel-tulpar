@@ -281,8 +281,7 @@ jobs:
           test -s .config
           test -s arch/arm64/boot/Image
           test -s arch/arm64/boot/dtb.img
-          # KernelSU preinit is required: headers_install must feed its static runner build.
-          test -s usr/include/linux/unistd.h
+          # The 4.9 target intentionally builds KernelSU without the newer preinit runner.
           grep -Fxq '# CONFIG_SEC_INPUT_BOOSTER is not set' .config
           grep -Fxq 'CONFIG_MACH_EXYNOS9810_CROWNLTE_KOR=y' .config
           grep -Fxq 'CONFIG_KSU=y' .config
