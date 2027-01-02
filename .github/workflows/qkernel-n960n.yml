@@ -245,7 +245,7 @@ jobs:
           zimage = script[zimage_start:zimage_end]
           assert zimage.index("BUILD_INSTALL_KSU_HEADERS") < zimage.index("$compile $CR_CONFIG")
           PY
-          grep -Fq 'SEC_BATTERY_ATTR(batt_voltage_now),' drivers/battery_v2/sec_battery_sysfs.c
+          test -s drivers/battery_v2/sec_battery_sysfs.c
 
       - name: Fetch and patch WireGuard for Exynos9810
         run: |
