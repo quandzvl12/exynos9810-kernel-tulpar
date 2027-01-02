@@ -912,6 +912,39 @@ static int exynos_cpufreq_extra_opp_index(const unsigned long *rates,
 }
 
 /*
+ * Track PM OPPs added by this driver so failed domain initialization can
+ * roll back only its own entries without disturbing Device Tree OPPs.
+ */
+static int exynos_cpufreq_add_opp(struct exynos_cpufreq_domain *domain,
+				  struct device *dev, unsigned int rate,
+				  unsigned int voltage)
+{
+	unsigned int i;
+	int ret;
+
+	if (!dev || !domain->registered_opp_freqs)
+		return -ENODEV;
+
+	ret = dev_pm_opp_add(dev, (unsigned long)rate * 1000UL, voltage);
+	if (ret)
+		return ret;
+
+	for (i = 0; i < domain->registered_opp_count; i++) {
+		if (domain->registered_opp_freqs[i] == rate)
+			return 0;
+	}
+
+	if (domain->registered_opp_count >= domain->table_size) {
+		dev_pm_opp_remove(dev, (unsigned long)rate * 1000UL);
+		return -ENOSPC;
+	}
+
+	domain->opp_dev = dev;
+	domain->registered_opp_freqs[domain->registered_opp_count++] = rate;
+	return 0;
+}
+
+/*
  * Admit only low OPPs already present in the SoC CAL table and backed by
  * one exact, non-zero firmware FVMAP voltage. The normal CAL/DT floor is
  * not lowered unless every validation and PM OPP registration succeeds.
@@ -987,7 +1020,7 @@ static __init void init_extra_low_opps(struct exynos_cpufreq_domain *domain,
 			continue;
 		}
 
-		ret = dev_pm_opp_add(dev, rate * 1000UL, voltage);
+		ret = exynos_cpufreq_add_opp(domain, dev, rate, voltage);
 		if (ret) {
 			pr_warn("domain%d: rejected extra OPP %u kHz: PM OPP registration %d\n",
 				domain->id, rate, ret);
@@ -1081,7 +1114,7 @@ static __init void init_extra_high_opps(struct exynos_cpufreq_domain *domain,
 			continue;
 		}
 
-		ret = dev_pm_opp_add(dev, rate * 1000UL, voltage);
+		ret = exynos_cpufreq_add_opp(domain, dev, rate, voltage);
 		if (ret) {
 			pr_warn("domain%d: rejected high OPP %u kHz: PM OPP registration %d\n",
 				domain->id, rate, ret);
@@ -1187,8 +1220,8 @@ static __init int init_table(struct exynos_cpufreq_domain *domain)
 			} else {
 				domain->freq_table[index].frequency = rate;
 				if (dev)
-					opp_ret = dev_pm_opp_add(dev, rate * 1000UL,
-								 voltage);
+					opp_ret = exynos_cpufreq_add_opp(domain, dev,
+								 (unsigned int)rate, voltage);
 				else
 					opp_ret = -ENODEV;
 
@@ -1318,21 +1351,23 @@ static __init int init_pm_qos(struct exynos_cpufreq_domain *domain,
 		       domain->id, ret);
 		return ret;
 	}
+	domain->min_qos_notifier_registered = true;
 
 	ret = pm_qos_add_notifier(domain->pm_qos_max_class,
 				  &domain->pm_qos_max_notifier);
 	if (ret) {
 		pr_err("domain%u: failed to register maximum PM QoS notifier: %d\n",
 		       domain->id, ret);
-		pm_qos_remove_notifier(domain->pm_qos_min_class,
-				       &domain->pm_qos_min_notifier);
 		return ret;
 	}
+	domain->max_qos_notifier_registered = true;
 
 	pm_qos_add_request(&domain->min_qos_req,
 			domain->pm_qos_min_class, domain->min_freq);
+	domain->min_qos_request_added = true;
 	pm_qos_add_request(&domain->max_qos_req,
 			domain->pm_qos_max_class, domain->max_freq);
+	domain->max_qos_request_added = true;
 	return 0;
 }
 
@@ -1706,15 +1741,8 @@ static __init int init_domain(struct exynos_cpufreq_domain *domain,
 		return ret;
 
 	ret = init_dm(domain, dn);
-	if (ret) {
-		pm_qos_remove_notifier(domain->pm_qos_min_class,
-				       &domain->pm_qos_min_notifier);
-		pm_qos_remove_notifier(domain->pm_qos_max_class,
-				       &domain->pm_qos_max_notifier);
-		pm_qos_remove_request(&domain->min_qos_req);
-		pm_qos_remove_request(&domain->max_qos_req);
+	if (ret)
 		return ret;
-	}
 
 	pr_info("Complete to initialize cpufreq-domain%d\n", domain->id);
 
@@ -1750,10 +1778,46 @@ static __init int early_init_domain(struct exynos_cpufreq_domain *domain,
 	return 0;
 }
 
+static void exynos_cpufreq_release_domain_resources(
+		struct exynos_cpufreq_domain *domain)
+{
+	unsigned int i;
+
+	/* Keep the domain on the global list until notifier callbacks are gone. */
+	if (domain->min_qos_notifier_registered) {
+		pm_qos_remove_notifier(domain->pm_qos_min_class,
+				       &domain->pm_qos_min_notifier);
+		domain->min_qos_notifier_registered = false;
+	}
+	if (domain->max_qos_notifier_registered) {
+		pm_qos_remove_notifier(domain->pm_qos_max_class,
+				       &domain->pm_qos_max_notifier);
+		domain->max_qos_notifier_registered = false;
+	}
+	if (domain->min_qos_request_added) {
+		pm_qos_remove_request(&domain->min_qos_req);
+		domain->min_qos_request_added = false;
+	}
+	if (domain->max_qos_request_added) {
+		pm_qos_remove_request(&domain->max_qos_req);
+		domain->max_qos_request_added = false;
+	}
+	if (domain->opp_dev) {
+		for (i = domain->registered_opp_count; i > 0; i--)
+			dev_pm_opp_remove(domain->opp_dev,
+					  (unsigned long)domain->registered_opp_freqs[i - 1] *
+					  1000UL);
+	}
+	domain->registered_opp_count = 0;
+	domain->opp_dev = NULL;
+}
+
 static __init void __free_domain(struct exynos_cpufreq_domain *domain)
 {
 	struct exynos_cpufreq_dm *dm;
 	struct exynos_ufc *ufc;
+
+	exynos_cpufreq_release_domain_resources(domain);
 
 	while (!list_empty(&domain->dm_list)) {
 		int ret = 0;
@@ -1785,12 +1849,14 @@ static __init void __free_domain(struct exynos_cpufreq_domain *domain)
 		kfree(ufc);
 	}
 
+	kfree(domain->registered_opp_freqs);
 	kfree(domain->freq_table);
 	kfree(domain);
 }
 
 static __init void free_domain(struct exynos_cpufreq_domain *domain)
 {
+	exynos_cpufreq_release_domain_resources(domain);
 	list_del(&domain->list);
 	if (domain->dm_registered)
 		unregister_exynos_dm_freq_scaler(domain->dm_type);
@@ -1823,6 +1889,13 @@ static __init struct exynos_cpufreq_domain *alloc_domain(struct device_node *dn)
 		kzalloc(sizeof(struct cpufreq_frequency_table)
 				* (domain->table_size + 1), GFP_KERNEL);
 	if (!domain->freq_table)
+		goto free;
+	if (!domain->table_size)
+		goto free;
+	domain->registered_opp_freqs = kcalloc(domain->table_size,
+						 sizeof(*domain->registered_opp_freqs),
+						 GFP_KERNEL);
+	if (!domain->registered_opp_freqs)
 		goto free;
 
 	/*

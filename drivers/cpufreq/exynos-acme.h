@@ -65,6 +65,13 @@ struct exynos_cpufreq_domain {
 	unsigned int			pm_qos_max_class;
 	struct pm_qos_request		min_qos_req;
 	struct pm_qos_request		max_qos_req;
+	bool				min_qos_notifier_registered;
+	bool				max_qos_notifier_registered;
+	bool				min_qos_request_added;
+	bool				max_qos_request_added;
+	struct device			*opp_dev;
+	unsigned int			*registered_opp_freqs;
+	unsigned int			registered_opp_count;
 	struct pm_qos_request		user_min_qos_req;
 	struct pm_qos_request		user_max_qos_req;
 	struct pm_qos_request		user_min_qos_wo_boost_req;
