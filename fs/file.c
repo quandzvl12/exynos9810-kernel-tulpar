@@ -22,6 +22,7 @@
 #include <linux/spinlock.h>
 #include <linux/rcupdate.h>
 #include <linux/workqueue.h>
+#include <uapi/linux/close_range.h>
 
 unsigned int sysctl_nr_open __read_mostly = 1024*1024;
 unsigned int sysctl_nr_open_min = BITS_PER_LONG;
@@ -654,6 +655,56 @@ int __close_fd(struct files_struct *files, unsigned fd)
 out_unlock:
 	spin_unlock(&files->file_lock);
 	return -EBADF;
+}
+
+/**
+ * sys_close_range() - close or mark close-on-exec all fds in a given range
+ *
+ * @fd:     starting file descriptor
+ * @max_fd: last file descriptor (inclusive)
+ * @flags:  CLOSE_RANGE_UNSHARE and/or CLOSE_RANGE_CLOEXEC
+ *
+ * Backport of the Linux 5.9 syscall with CLOSE_RANGE_CLOEXEC from 5.11.
+ */
+SYSCALL_DEFINE3(close_range, unsigned int, fd, unsigned int, max_fd,
+		unsigned int, flags)
+{
+	struct files_struct *files;
+	struct fdtable *fdt;
+	unsigned int last;
+
+	if (flags & ~(CLOSE_RANGE_UNSHARE | CLOSE_RANGE_CLOEXEC))
+		return -EINVAL;
+
+	if (fd > max_fd)
+		return -EINVAL;
+
+	if (flags & CLOSE_RANGE_UNSHARE) {
+		/* No-op when the descriptor table is not shared */
+		long err = sys_unshare(CLONE_FILES);
+
+		if (err)
+			return err;
+	}
+
+	files = current->files;
+
+	spin_lock(&files->file_lock);
+	fdt = files_fdtable(files);
+	last = min(max_fd, fdt->max_fds - 1);
+	if ((flags & CLOSE_RANGE_CLOEXEC) && fd <= last)
+		bitmap_set(fdt->close_on_exec, fd, last - fd + 1);
+	spin_unlock(&files->file_lock);
+
+	if (flags & CLOSE_RANGE_CLOEXEC)
+		return 0;
+
+	while (fd <= last) {
+		__close_fd(files, fd++);
+		cond_resched();
+	}
+
+	return 0;
 }
 
 void do_close_on_exec(struct files_struct *files)
