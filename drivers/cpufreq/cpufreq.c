@@ -342,8 +342,8 @@ scale_freq_capacity(struct cpufreq_policy *policy, struct cpufreq_freqs *freqs)
 		cpufreq_capacity_ref_freq(cpuinfo);
 
 	pr_debug("cpus %*pbl cur max/max freq %u/%u kHz max freq scale %lu\n",
-		 cpumask_pr_args(policy->cpus), policy->max, cpuinfo->max_freq,
-		 scale);
+		 cpumask_pr_args(policy->cpus), policy->max,
+		 cpufreq_capacity_ref_freq(cpuinfo), scale);
 
 	for_each_cpu(cpu, policy->related_cpus)
 		per_cpu(max_freq_scale, cpu) = scale;

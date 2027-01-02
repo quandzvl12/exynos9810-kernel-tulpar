@@ -1491,6 +1491,24 @@ static __init int init_domain(struct exynos_cpufreq_domain *domain,
 	domain->base_min_freq = domain->min_freq;
 	domain->base_max_freq = domain->max_freq;
 
+	/*
+	 * Optional fixed Little-cluster scheduler reference. It must not be
+	 * below the CPUFreq ceiling supported by CAL/DT. When absent or invalid,
+	 * cpufreq_capacity_ref_freq() falls back to the admitted cpuinfo maximum.
+	 */
+	if (domain->id == 0 &&
+	    !of_property_read_u32(dn, "pm_qos-max-class", &val) &&
+	    val == PM_QOS_CLUSTER0_FREQ_MAX &&
+	    of_find_property(dn, "cadenza,capacity-ref-khz", NULL)) {
+		if (of_property_count_u32_elems(dn, "cadenza,capacity-ref-khz") == 1 &&
+		    !of_property_read_u32(dn, "cadenza,capacity-ref-khz", &val) &&
+		    val >= domain->max_freq && val <= 0x7fffffffU)
+			domain->capacity_ref_freq = val;
+		else
+			pr_warn("domain%d: invalid fixed capacity reference; using CPUFreq maximum\n",
+				domain->id);
+	}
+
 	if (!domain->requested_min_freq)
 		domain->requested_min_freq = domain->base_min_freq;
 
