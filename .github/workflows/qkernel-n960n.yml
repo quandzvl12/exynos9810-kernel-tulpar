@@ -61,6 +61,9 @@ jobs:
           grep -Fq '__SYSCALL(__NR_close_range, sys_close_range)' include/uapi/asm-generic/unistd.h
           grep -Fq '__SYSCALL(__NR_close_range, sys_close_range)' arch/arm64/include/asm/unistd32.h
           grep -Fq 'CONFIG_PROFILING=y' arch/arm64/configs/duhan_defconfig
+          grep -Fq 'static bool unlock_freqs_switch;' drivers/cpufreq/exynos-ufc.c
+          grep -Fq 'kstrtobool(buf, &unlock)' drivers/cpufreq/exynos-ufc.c
+          grep -Fq '__ATTR(unlock_freqs, 0644' drivers/cpufreq/exynos-ufc.c
           grep -Fq 'len += sprintf(buf + len, "%lu %u\\n",' drivers/devfreq/devfreq.c
           grep -Fq 'CR_LOCALVERSION=$CR_NAME' ds-build.sh
           grep -Fq 'export LOCALVERSION=-$CR_LOCALVERSION' ds-build.sh
