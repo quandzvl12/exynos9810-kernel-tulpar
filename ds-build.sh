@@ -375,6 +375,25 @@ BUILD_GENERATE_CONFIG()
 			git -C "$CR_DIR/KernelSU-Next" apply --check "$CR_KSU_PATCH" || exit 1
 			git -C "$CR_DIR/KernelSU-Next" apply "$CR_KSU_PATCH" || exit 1
 		fi
+		# KernelSU-Next preinit needs statx/time64 UAPI absent from this legacy 4.9 tree.
+		# Use upstream KSU_NO_PREINIT fallback; keep the KernelSU core enabled.
+		python3 - "$CR_DIR/KernelSU-Next/kernel/Kbuild" <<'PY'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+source = path.read_text()
+guard = "ifeq ($(KSU_FORCE_NO_PREINIT),1)\n$(warning -- KernelSU: preinit disabled for legacy 4.9 target)\nccflags-y += -DKSU_NO_PREINIT\nelse\n"
+marker = "KSU_UAPI_INC := $(objtree)/usr/include\n"
+tail = "$(warning -- KernelSU: $(KSU_UAPI_INC) not found, preinit disabled)\nccflags-y += -DKSU_NO_PREINIT\nendif\n"
+if guard not in source:
+    if source.count(marker) != 1 or source.count(tail) != 1:
+        raise SystemExit("KernelSU-Next Kbuild anchors changed; refusing unsafe edit")
+    source = source.replace(marker, marker + guard, 1)
+    source = source.replace(tail, tail + "endif\n", 1)
+    path.write_text(source)
+if guard not in path.read_text() or "ccflags-y += -DKSU_NO_PREINIT" not in path.read_text():
+    raise SystemExit("KernelSU-Next legacy preinit fallback was not installed")
+PY
 		echo "CONFIG_KSU=y" >> "$CR_DEFCONFIG/tmp_defconfig"
 		echo "CONFIG_KSU_MANUAL_HOOK=y" >> "$CR_DEFCONFIG/tmp_defconfig"
 		CR_IMAGE_NAME=$CR_IMAGE_NAME-KSU

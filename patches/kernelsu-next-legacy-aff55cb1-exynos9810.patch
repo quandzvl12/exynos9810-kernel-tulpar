@@ -453,22 +453,3 @@ index 22f65a0b..abd0891a 100644
  	}
  
  	if (!getenforce()) {
-
-diff --git a/kernel/Kbuild b/kernel/Kbuild
---- a/kernel/Kbuild
-+++ b/kernel/Kbuild
-@@ -72,4 +72,8 @@
- # preinit runner: a static nolibc binary embedded into kernelsu, see preinit/.
- # It is built against the installed UAPI headers of the target kernel
- # (CONFIG_HEADERS_INSTALL, enabled by gki_defconfig).
- KSU_UAPI_INC := $(objtree)/usr/include
-+ifeq ($(KSU_FORCE_NO_PREINIT),1)
-+$(warning -- KernelSU: preinit disabled for legacy 4.9 target)
-+ccflags-y += -DKSU_NO_PREINIT
-+else
-@@ -116,4 +120,5 @@
- else
- $(warning -- KernelSU: $(KSU_UAPI_INC) not found, preinit disabled)
- ccflags-y += -DKSU_NO_PREINIT
- endif
-+endif

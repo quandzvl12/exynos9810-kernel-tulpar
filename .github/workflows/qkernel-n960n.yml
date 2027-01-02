@@ -226,8 +226,8 @@ jobs:
           grep -Fq 'REG("reclaim", S_IWUSR, proc_reclaim_operations)' fs/proc/base.c
           grep -Fq 'CONFIG_PROCESS_RECLAIM=y' arch/arm64/configs/duhan_defconfig
           grep -Fq 'KSU_FORCE_NO_PREINIT=1' ds-build.sh
-          grep -Fq 'KSU_FORCE_NO_PREINIT' patches/kernelsu-next-legacy-aff55cb1-exynos9810.patch
-          grep -Fq 'ccflags-y += -DKSU_NO_PREINIT' patches/kernelsu-next-legacy-aff55cb1-exynos9810.patch
+          grep -Fq 'KSU_FORCE_NO_PREINIT' ds-build.sh
+          grep -Fq 'KSU_NO_PREINIT' ds-build.sh
           python3 - <<'PY'
           from pathlib import Path
           script = Path("ds-build.sh").read_text()
