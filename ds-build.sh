@@ -44,7 +44,7 @@ CR_DTBO=$CR_DIR/arch/$CR_ARCH/boot/dtbo.img
 # defconfig dir
 CR_DEFCONFIG=$CR_DIR/arch/$CR_ARCH/configs
 # Kernel Name and Version
-CR_VERSION=V2.0
+CR_VERSION=V2.1
 CR_NAME=Q-Kernel
 # Thread count
 CR_JOBS=$(nproc --all)
