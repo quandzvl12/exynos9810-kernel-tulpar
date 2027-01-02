@@ -300,6 +300,18 @@ int cal_dfs_get_asv_table(unsigned int id, unsigned int *table)
 	return fvmap_get_voltage_table(id, table);
 }
 
+int cal_dfs_get_asv_table_sized(unsigned int id, unsigned int *table,
+				unsigned int size)
+{
+	return fvmap_get_voltage_table_sized(id, table, size);
+}
+
+int cal_dfs_get_opp_voltage(unsigned int id, unsigned int rate,
+			    unsigned int *microvolt)
+{
+	return fvmap_get_opp_voltage(id, rate, microvolt);
+}
+
 void cal_dfs_set_volt_margin(unsigned int id, int volt)
 {
 	if (IS_ACPM_VCLK(id))
@@ -311,14 +323,24 @@ int cal_dfs_get_rate_asv_table(unsigned int id,
 {
 	unsigned long rate[48];
 	unsigned int volt[48];
+	unsigned int level_count;
 	int num_of_entry;
 	int idx;
 
-	num_of_entry = cal_dfs_get_rate_table(id, rate);
-	if (num_of_entry == 0)
+	if (!table)
+		return -EINVAL;
+
+	level_count = cal_dfs_get_lv_num(id);
+	if (!level_count || level_count > ARRAY_SIZE(rate))
 		return 0;
 
-	if (num_of_entry != cal_dfs_get_asv_table(id, volt))
+	num_of_entry = cal_dfs_get_rate_table(id, rate);
+	if (num_of_entry <= 0 || num_of_entry > ARRAY_SIZE(rate) ||
+	    num_of_entry != level_count)
+		return 0;
+
+	if (num_of_entry != cal_dfs_get_asv_table_sized(id, volt,
+							ARRAY_SIZE(volt)))
 		return 0;
 
 	for (idx = 0; idx < num_of_entry; idx++) {
