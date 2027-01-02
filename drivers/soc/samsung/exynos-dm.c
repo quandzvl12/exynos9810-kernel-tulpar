@@ -737,7 +737,7 @@ static int constraint_checker_min(struct list_head *head, u32 freq)
 {
 	struct exynos_dm_data *dm;
 	struct exynos_dm_constraint *constraint;
-	int i;
+	int i, ret;
 
 	if (!list_empty(head)) {
 		list_for_each_entry(constraint, head, node) {
@@ -747,9 +747,14 @@ static int constraint_checker_min(struct list_head *head, u32 freq)
 					break;
 				}
 			}
-			dm_data_updater(constraint->constraint_dm_type);
+			ret = dm_data_updater(constraint->constraint_dm_type);
+			if (ret)
+				return ret;
 			dm = &exynos_dm->dm_data[constraint->constraint_dm_type];
-			constraint_checker_min(get_min_constraint_list(dm), dm->min_freq);
+			ret = constraint_checker_min(get_min_constraint_list(dm),
+						     dm->min_freq);
+			if (ret)
+				return ret;
 		}
 	}
 
@@ -760,7 +765,7 @@ static int constraint_checker_max(struct list_head *head, u32 freq)
 {
 	struct exynos_dm_data *dm;
 	struct exynos_dm_constraint *constraint;
-	int i;
+	int i, ret;
 
 	if (!list_empty(head)) {
 		list_for_each_entry(constraint, head, node) {
@@ -770,9 +775,14 @@ static int constraint_checker_max(struct list_head *head, u32 freq)
 					break;
 				}
 			}
-			dm_data_updater(constraint->constraint_dm_type);
+			ret = dm_data_updater(constraint->constraint_dm_type);
+			if (ret)
+				return ret;
 			dm = &exynos_dm->dm_data[constraint->constraint_dm_type];
-			constraint_checker_max(get_max_constraint_list(dm), dm->max_freq);
+			ret = constraint_checker_max(get_max_constraint_list(dm),
+						     dm->max_freq);
+			if (ret)
+				return ret;
 		}
 	}
 
@@ -829,9 +839,13 @@ static int __DM_CALL(enum exynos_dm_type dm_type, unsigned long *target_freq)
 
 	*target_freq = dm->target_freq;
 
-	/* Constratin checker should be called to decide target frequency */
-	constraint_data_updater(dm_type, 1);
-	max_constraint_data_updater(dm_type, 1);
+	/* Constraint checkers can fail when a dependent DVFS table is invalid. */
+	ret = constraint_data_updater(dm_type, 1);
+	if (ret)
+		goto out;
+	ret = max_constraint_data_updater(dm_type, 1);
+	if (ret)
+		goto out;
 
 	if (dm->target_freq > dm->cur_freq)
 		ret = scaling_callback(UP, relation, dm_type);
@@ -846,6 +860,7 @@ static int __DM_CALL(enum exynos_dm_type dm_type, unsigned long *target_freq)
 		pr_err_ratelimited("DM %s transition to %u kHz failed: %d\n",
 				dm->dm_type_name, dm->target_freq, ret);
 
+out:
 	/* min/max order clear */
 	for (i = 0; i <= DM_TYPE_END; i++) {
 		min_order[i] = DM_EMPTY;
@@ -950,11 +965,14 @@ static int constraint_data_updater(enum exynos_dm_type dm_type, int cnt)
 	struct exynos_dm_data *dm;
 	struct exynos_dm_constraint *constraint;
 	struct list_head *constraint_list;
+	int ret;
 
 	dm = &exynos_dm->dm_data[dm_type];
 
 	/* Check dependent domains */
-	constraint_checker_min(get_min_constraint_list(dm), dm->min_freq);
+	ret = constraint_checker_min(get_min_constraint_list(dm), dm->min_freq);
+	if (ret)
+		return ret;
 
 	if (!dm->constraint_checked)
 		dm->constraint_checked += cnt;
@@ -969,13 +987,17 @@ static int constraint_data_updater(enum exynos_dm_type dm_type, int cnt)
 
 	list_for_each_entry(constraint, constraint_list, node) {
 		dm = &exynos_dm->dm_data[constraint->constraint_dm_type];
-		dm_data_updater(dm->dm_type);
+		ret = dm_data_updater(dm->dm_type);
+		if (ret)
+			return ret;
 
 		dm->target_freq = dm->min_freq;
 		if (dm->target_freq >= dm->max_freq)
 			dm->target_freq = dm->max_freq;
 
-		constraint_data_updater(dm->dm_type, cnt + 1);
+		ret = constraint_data_updater(dm->dm_type, cnt + 1);
+		if (ret)
+			return ret;
 	}
 
 	return 0;
@@ -986,11 +1008,14 @@ static int max_constraint_data_updater(enum exynos_dm_type dm_type, int cnt)
 	struct exynos_dm_data *dm;
 	struct exynos_dm_constraint *constraint;
 	struct list_head *constraint_list;
+	int ret;
 
 	dm = &exynos_dm->dm_data[dm_type];
 
 	/* Check dependent domains */
-	constraint_checker_max(get_max_constraint_list(dm), dm->max_freq);
+	ret = constraint_checker_max(get_max_constraint_list(dm), dm->max_freq);
+	if (ret)
+		return ret;
 
 	if (!dm->constraint_checked)
 		dm->constraint_checked += cnt;
@@ -1005,13 +1030,17 @@ static int max_constraint_data_updater(enum exynos_dm_type dm_type, int cnt)
 
 	list_for_each_entry(constraint, constraint_list, node) {
 		dm = &exynos_dm->dm_data[constraint->constraint_dm_type];
-		dm_data_updater(dm->dm_type);
+		ret = dm_data_updater(dm->dm_type);
+		if (ret)
+			return ret;
 
 		dm->target_freq = dm->min_freq;
 		if (dm->target_freq >= dm->max_freq)
 			dm->target_freq = dm->max_freq;
 
-		max_constraint_data_updater(dm->dm_type, cnt + 1);
+		ret = max_constraint_data_updater(dm->dm_type, cnt + 1);
+		if (ret)
+			return ret;
 	}
 
 	return 0;
